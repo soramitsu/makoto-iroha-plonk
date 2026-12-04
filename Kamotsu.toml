@@ -1,0 +1,14 @@
+[package]
+name = "iroha_plonk"
+version = "0.1.0"
+edition = "2027"
+
+[toolchain]
+makoto = "0.1.0"
+
+[library]
+modules = ["pipa_transcript"]
+
+[dependencies]
+blake2 = { path = "../blake2" }
+iroha_pasta = { path = "../iroha_pasta" }

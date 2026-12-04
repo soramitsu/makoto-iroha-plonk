@@ -1,0 +1,154 @@
+fn pallas(op: u8, word: &[u8; 32], vk: &[u8], used: usize) -> Option<[u8; 32]> {
+    let scalar = pasta_field::fq_from_raw_reduced(&word);
+    if op == 0 {
+        let value = pipa_transcript::pallas_binding(&word, &vk, used);
+        return match value {
+            Some(x) => Some(pasta_field::fp_to_repr(x)),
+            None => None,
+        };
+    }
+    if op == 1 {
+        let raw = pasta_field::fp_from_raw_reduced(&word);
+        let value = pipa_transcript::pallas_challenge(raw);
+        return Some(pasta_field::fq_to_repr(value));
+    }
+    if op == 2 {
+        let x = pipa_transcript::pallas_nonzero(scalar);
+        return Some(pasta_field::fq_to_repr(x));
+    }
+    if op == 3 {
+        let x = pipa_transcript::pallas_evaluation(scalar);
+        return Some(pasta_field::fq_to_repr(x));
+    }
+    if op == 4 {
+        let x = pipa_transcript::pallas_multiopening(scalar);
+        return Some(pasta_field::fq_to_repr(x));
+    }
+    let limbs = pipa_transcript::pallas_scalar_elements(scalar);
+    if op == 5 {
+        return Some(pasta_field::fp_to_repr(limbs.low));
+    }
+    if op == 6 {
+        return Some(pasta_field::fp_to_repr(limbs.high));
+    }
+    None
+}
+
+fn vesta(op: u8, word: &[u8; 32], vk: &[u8], used: usize) -> Option<[u8; 32]> {
+    let scalar = pasta_field::fp_from_raw_reduced(&word);
+    if op == 0 {
+        let value = pipa_transcript::vesta_binding(&word, &vk, used);
+        return match value {
+            Some(x) => Some(pasta_field::fq_to_repr(x)),
+            None => None,
+        };
+    }
+    if op == 1 {
+        let raw = pasta_field::fq_from_raw_reduced(&word);
+        let value = pipa_transcript::vesta_challenge(raw);
+        return Some(pasta_field::fp_to_repr(value));
+    }
+    if op == 2 {
+        let x = pipa_transcript::vesta_nonzero(scalar);
+        return Some(pasta_field::fp_to_repr(x));
+    }
+    if op == 3 {
+        let x = pipa_transcript::vesta_evaluation(scalar);
+        return Some(pasta_field::fp_to_repr(x));
+    }
+    if op == 4 {
+        let x = pipa_transcript::vesta_multiopening(scalar);
+        return Some(pasta_field::fp_to_repr(x));
+    }
+    if op == 5 {
+        let value = pipa_transcript::vesta_scalar_element(scalar);
+        return Some(pasta_field::fq_to_repr(value));
+    }
+    None
+}
+
+fn main() -> u8
+    uses io
+{
+    let mut left: usize = 65536;
+    while left > 0
+        decreases left
+    {
+        let lane = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 0;
+            }
+        };
+        let op = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        let lo = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        let hi = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        let n = lo as usize + 256 * (hi as usize);
+        let mut digest = [0u8; 32];
+        let mut vk = [0u8; 4097];
+        if n > vk.len() || lane > 1 {
+            return 1;
+        }
+        let mut i: usize = 0;
+        while i < 32
+            decreases 32 - i
+        {
+            digest[i] = match read_byte() {
+                Some(x) => x,
+                None => {
+                    return 1;
+                }
+            };
+            i += 1;
+        }
+        i = 0;
+        while i < n
+            decreases n - i
+        {
+            vk[i] = match read_byte() {
+                Some(x) => x,
+                None => {
+                    return 1;
+                }
+            };
+            i += 1;
+        }
+        let projected = if lane == 0 {
+            pallas(op, &digest, &vk, n)
+        } else {
+            vesta(op, &digest, &vk, n)
+        };
+        let bytes = match projected {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        i = 0;
+        while i < 32
+            decreases 32 - i
+        {
+            print_uint(bytes[i] as u64);
+            print_str(",");
+            i += 1;
+        }
+        println();
+        left -= 1;
+    }
+    1
+}

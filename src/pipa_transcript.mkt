@@ -1,0 +1,102 @@
+// The protocol digest and canonical VK bytes occupy one personalized BLAKE2b stream.
+fn binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<[u8; 64]> {
+    if used > vk.len() {
+        return None;
+    }
+    let domain: [u8; 16] = [73, 114, 111, 104, 97, 45, 80, 108, 111, 110, 107, 86, 75, 45, 118, 50];
+    let mut hash = blake2::start512_personal(&domain);
+    let first = blake2::update512(&mut hash, &digest, 0, 32);
+    let rest = blake2::update512(&mut hash, &vk, 0, used);
+    if !first || !rest {
+        return None;
+    }
+    Some(blake2::finish512(&hash))
+}
+
+pub fn pallas_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fp> {
+    match binding(&digest, &vk, used) {
+        Some(wide) => Some(pasta_field::fp_from_uniform_bytes(&wide)),
+        None => None,
+    }
+}
+
+pub fn pallas_challenge(raw: Fp) -> Fq {
+    pasta_field::fp_to_fq(raw)
+}
+
+pub fn pallas_nonzero(raw: Fq) -> Fq {
+    if pasta_field::fq_is_zero(raw) { pasta_field::fq_one() } else { raw }
+}
+
+pub fn pallas_evaluation(raw: Fq) -> Fq {
+    let x = pallas_nonzero(raw);
+    pasta_field::fq_mul(pasta_field::fq_from_u64(5), pasta_field::fq_square(x))
+}
+
+pub fn pallas_multiopening(raw: Fq) -> Fq {
+    let x = pallas_nonzero(raw);
+    let y = pasta_field::fq_square(x);
+    pasta_field::fq_mul(pasta_field::fq_from_u64(25), pasta_field::fq_square(y))
+}
+
+pub fn vesta_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fq> {
+    match binding(&digest, &vk, used) {
+        Some(wide) => Some(pasta_field::fq_from_uniform_bytes(&wide)),
+        None => None,
+    }
+}
+
+pub fn vesta_challenge(raw: Fq) -> Fp {
+    pasta_field::fq_to_fp(raw)
+}
+
+pub fn vesta_nonzero(raw: Fp) -> Fp {
+    if pasta_field::fp_is_zero(raw) { pasta_field::fp_one() } else { raw }
+}
+
+pub fn vesta_evaluation(raw: Fp) -> Fp {
+    let x = vesta_nonzero(raw);
+    pasta_field::fp_mul(pasta_field::fp_from_u64(5), pasta_field::fp_square(x))
+}
+
+pub fn vesta_multiopening(raw: Fp) -> Fp {
+    let x = vesta_nonzero(raw);
+    let y = pasta_field::fp_square(x);
+    pasta_field::fp_mul(pasta_field::fp_from_u64(25), pasta_field::fp_square(y))
+}
+
+pub fn pallas_scalar_elements(scalar: Fq) -> ScalarPair {
+    let repr = pasta_field::fq_to_repr(scalar);
+    let mut low = [0u8; 32];
+    let mut high = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 16
+        decreases 16 - i
+    {
+        low[i] = repr[i];
+        high[i] = repr[16 + i];
+        i += 1;
+    }
+    ScalarPair {
+        low: pasta_field::fp_from_raw_reduced(&low),
+        high: pasta_field::fp_from_raw_reduced(&high),
+    }
+}
+
+pub fn vesta_scalar_element(scalar: Fp) -> Fq {
+    pasta_field::fp_to_fq(scalar)
+}
+
+#[test]
+fn digest_and_scalar_domains() {
+    let empty = [0u8; 0];
+    let digest = [0u8; 32];
+    let beyond = pallas_binding(&digest, &empty, 1);
+    let v = vesta_evaluation(pasta_field::fp_zero());
+    let w = pallas_multiopening(pasta_field::fq_zero());
+    assert beyond == None;
+    let five = pasta_field::fp_from_u64(5);
+    assert v == five;
+    let expected = pasta_field::fq_from_u64(25);
+    assert w == expected;
+}

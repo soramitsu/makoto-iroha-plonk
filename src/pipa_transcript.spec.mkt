@@ -1,0 +1,44 @@
+use pasta_field::Fp;
+use pasta_field::Fq;
+
+/// Bind the descriptor digest and VK bytes to the PIPA-R base-field transcript.
+pub fn pallas_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fp>;
+
+/// Convert the full-width base squeeze to the proof scalar.
+pub fn pallas_challenge(raw: Fp) -> Fq;
+
+/// Map a zero IPA round challenge to one.
+pub fn pallas_nonzero(raw: Fq) -> Fq;
+
+/// Derive the total evaluation challenge.
+pub fn pallas_evaluation(raw: Fq) -> Fq;
+
+/// Derive the total multiopening challenge.
+pub fn pallas_multiopening(raw: Fq) -> Fq;
+
+/// Bind the descriptor digest and VK bytes to the PIPA-R base-field transcript.
+pub fn vesta_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fq>;
+
+/// Convert the full-width base squeeze to the proof scalar.
+pub fn vesta_challenge(raw: Fq) -> Fp;
+
+/// Map a zero IPA round challenge to one.
+pub fn vesta_nonzero(raw: Fp) -> Fp;
+
+/// Derive the total evaluation challenge.
+pub fn vesta_evaluation(raw: Fp) -> Fp;
+
+/// Derive the total multiopening challenge.
+pub fn vesta_multiopening(raw: Fp) -> Fp;
+
+/// Two ordered base elements from a Pallas scalar.
+#[derive(Copy)]
+pub struct ScalarPair {
+    pub low: Fp,
+    pub high: Fp,
+}
+
+/// Split the canonical Pallas scalar into low and high 128-bit base elements in order.
+pub fn pallas_scalar_elements(scalar: Fq) -> ScalarPair;
+/// Embed the canonical Vesta scalar as one full-width base element.
+pub fn vesta_scalar_element(scalar: Fp) -> Fq;
