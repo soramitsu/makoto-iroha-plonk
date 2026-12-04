@@ -1,0 +1,128 @@
+use pipa_constraints::Challenges;
+
+fn read_into(data: &mut [u8]) -> bool
+    uses io
+{
+    let mut i: usize = 0;
+    while i < data.len()
+        decreases data.len() - i
+    {
+        data[i] = match read_byte() {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        i += 1;
+    }
+    true
+}
+fn evaluate(
+    kind: u8,
+    used: usize,
+    desc: &[u8],
+    cs: &[u8],
+    ev: &[u8],
+    inputs: &[u8],
+    out: &mut [u8],
+) -> bool {
+    let d = match pipa_descriptor::read(kind, &desc, 0, desc.len()) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let beta = match pipa_values::get(&cs, 0, 0) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let gamma = match pipa_values::get(&cs, 0, 1) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let theta = match pipa_values::get(&cs, 0, 2) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let y = match pipa_values::get(&cs, 0, 3) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let x = match pipa_values::get(&cs, 0, 4) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let xn = match pipa_values::get(&cs, 0, 5) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let ch = Challenges { beta: beta, gamma: gamma, theta: theta, y: y, x: x, xn: xn };
+    match pipa_constraints::expected_h(&d, &desc, &ev, &inputs, used, &ch) {
+        Some(v) => {
+            let stored = pipa_values::put(&mut out, 0, v);
+            stored
+        },
+        None => false,
+    }
+}
+fn main() -> u8
+    uses io
+{
+    let kind = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let lo = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let hi = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let used = (lo as usize) + 256 * (hi as usize);
+    let mut desc = [0u8; 19742];
+    let mut cs = [0u8; 192];
+    let mut ev = [0u8; 1984];
+    let mut inputs = [0u8; 288];
+    let mut out = [0u8; 32];
+    let a = read_into(&mut desc);
+    let b = read_into(&mut cs);
+    let e = read_into(&mut ev);
+    let f = read_into(&mut inputs);
+    if !a || !b || !e || !f {
+        return 1;
+    }
+    let computed = evaluate(kind, used, &desc, &cs, &ev, &inputs, &mut out);
+    if computed {
+        let mut i: usize = 0;
+        while i < 32
+            decreases 32 - i
+        {
+            print_uint(out[i] as u64);
+            print_str(",");
+            i += 1;
+        }
+    } else {
+        print_str("x");
+    }
+    0
+}

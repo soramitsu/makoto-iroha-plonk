@@ -1,0 +1,201 @@
+// Independent hashes of keygen_vk_with_binding_v2 for the stock relations.
+// The whole-key pin covers the exact selector activation bitmaps as well as
+// the points. Transfer and change share a descriptor and have distinct VKs.
+const TRANSFER: [u8; 32] = [
+    18,
+    92,
+    59,
+    247,
+    241,
+    0,
+    35,
+    56,
+    84,
+    140,
+    189,
+    236,
+    144,
+    228,
+    100,
+    223,
+    20,
+    63,
+    89,
+    29,
+    214,
+    196,
+    208,
+    125,
+    151,
+    204,
+    16,
+    182,
+    175,
+    62,
+    244,
+    95,
+];
+const FULL: [u8; 32] = [
+    34,
+    143,
+    105,
+    235,
+    226,
+    199,
+    237,
+    193,
+    56,
+    120,
+    80,
+    227,
+    198,
+    115,
+    43,
+    103,
+    23,
+    157,
+    196,
+    132,
+    72,
+    218,
+    164,
+    35,
+    39,
+    162,
+    110,
+    20,
+    114,
+    215,
+    231,
+    169,
+];
+const CHANGE: [u8; 32] = [
+    52,
+    201,
+    141,
+    56,
+    220,
+    254,
+    243,
+    225,
+    181,
+    126,
+    48,
+    99,
+    123,
+    57,
+    87,
+    8,
+    178,
+    168,
+    194,
+    252,
+    86,
+    178,
+    239,
+    140,
+    248,
+    172,
+    37,
+    171,
+    200,
+    21,
+    194,
+    225,
+];
+
+fn u32le(input: &[u8], at: usize) -> usize {
+    let mut out: usize = 0;
+    let mut i: usize = 0;
+    while i < 4
+        decreases 4 - i
+    {
+        out = out | ((input[at + i] as usize) << ((8 * i) as u32));
+        i += 1;
+    }
+    out
+}
+fn commitment(input: &[u8], at: usize) -> Option<vesta::Point> {
+    if at > input.len() || input.len() - at < 32 {
+        return None;
+    }
+    let mut word = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        word[i] = input[at + i];
+        i += 1;
+    }
+    vesta::decode_commitment(&word)
+}
+pub fn read(
+    desc: &pipa_descriptor::Descriptor,
+    input: &[u8],
+    start: usize,
+    end: usize,
+) -> Option<Key> {
+    if desc.kind > 2 || start > end || end > input.len() || end - start < 10 {
+        return None;
+    }
+    if desc.k != 13
+        || desc.fixed != 22
+        || desc.permutation.left != 8
+        || !desc.compress
+        || desc.selectors.left != 17 {
+        return None;
+    }
+    let rows = 1usize << (desc.k as u32);
+    let points = desc.fixed + desc.permutation.left;
+    let expected = 10 + 32 * points + ((rows + 7) / 8) * desc.selectors.left;
+    if end - start != expected
+        || input[start] != 2
+        || u32le(&input, start + 1) != desc.k
+        || input[start + 5] != 1
+        || u32le(&input, start + 6) != desc.fixed {
+        return None;
+    }
+    let pinned = if desc.kind == 0 { TRANSFER } else if desc.kind == 1 { FULL } else { CHANGE };
+    let mut hash = blake2::start();
+    let absorbed = blake2::update(&mut hash, &input, start, end);
+    if !absorbed || blake2::finish(&hash) != pinned {
+        return None;
+    }
+    let first = start + 10;
+    let mut j: usize = 0;
+    while j < points
+        decreases points - j
+    {
+        let valid = commitment(&input, first + 32 * j);
+        if valid == None {
+            return None;
+        }
+        j += 1;
+    }
+    let binding = match pipa_transcript::vesta_binding_range(&desc.digest, &input, start, end) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    Some(Key {
+        seal: true,
+        kind: desc.kind,
+        binding: binding,
+        first_point: first,
+        fixed_count: desc.fixed,
+        sigma_count: desc.permutation.left,
+    })
+}
+pub fn fixed(key: &Key, input: &[u8], index: usize) -> Option<vesta::Point> {
+    if index >= key.fixed_count {
+        return None;
+    }
+    commitment(&input, key.first_point + 32 * index)
+}
+pub fn sigma(key: &Key, input: &[u8], index: usize) -> Option<vesta::Point> {
+    if index >= key.sigma_count {
+        return None;
+    }
+    commitment(&input, key.first_point + 32 * (key.fixed_count + index))
+}

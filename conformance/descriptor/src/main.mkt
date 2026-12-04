@@ -1,0 +1,290 @@
+use pipa_descriptor::Descriptor;
+use pipa_descriptor::Table;
+
+fn number(width: usize) -> Option<u64>
+    uses io
+{
+    let mut value = 0u64;
+    let mut i: usize = 0;
+    while i < width
+        decreases width - i
+    {
+        let digit = match read_byte() {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        value |= (digit as u64) << ((8 * i) as u32);
+        i += 1;
+    }
+    Some(value)
+}
+fn put(v: usize)
+    uses io
+{
+    print_uint(v as u64);
+    print_str(",");
+}
+fn word(w: &[u8; 32])
+    uses io
+{
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        put(w[i] as usize);
+        i += 1;
+    }
+}
+fn expressions(data: &[u8], it: Table) -> bool
+    uses io
+{
+    let mut exprs = it;
+    put(exprs.left);
+    while exprs.left > 0
+        decreases exprs.left
+    {
+        let e = pipa_descriptor::next(&data, &mut exprs);
+        let span = match e {
+            Some(s) => s,
+            None => {
+                return false;
+            }
+        };
+        let mut nodes = match pipa_descriptor::table(&data, span) {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        put(nodes.left);
+        while nodes.left > 0
+            decreases nodes.left
+        {
+            let n = pipa_descriptor::next(&data, &mut nodes);
+            let piece = match n {
+                Some(s) => s,
+                None => {
+                    return false;
+                }
+            };
+            let op = match pipa_descriptor::node(&data, piece) {
+                Some(o) => o,
+                None => {
+                    return false;
+                }
+            };
+            put(op.kind as usize);
+            if op.kind == 0 || op.kind == 7 {
+                word(&op.scalar);
+            }
+            if (op.kind >= 1 && op.kind <= 3) || op.kind == 8 {
+                put(op.index);
+            }
+            if op.kind == 8 {
+                put(op.row);
+            }
+        }
+    }
+    true
+}
+fn queries(data: &[u8], t: Table) -> bool
+    uses io
+{
+    put(t.left);
+    let mut i: usize = 0;
+    while i < t.left
+        decreases t.left - i
+    {
+        let q = match pipa_descriptor::query(&data, t, i) {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        put(q.column);
+        put((q.rotation as% u32) as usize);
+        i += 1;
+    }
+    true
+}
+fn show(data: &[u8], d: &Descriptor) -> bool
+    uses io
+{
+    word(&d.digest);
+    word(&d.params_digest);
+    put(d.k);
+    put(d.degree);
+    put(d.blinding);
+    put(d.chunk);
+    put(d.pieces);
+    put(d.fixed);
+    put(d.advice);
+    put(if d.compress { 1usize } else { 0usize });
+    put(d.first_selector);
+    put(d.instances.left);
+    let mut i: usize = 0;
+    while i < d.instances.left
+        decreases d.instances.left - i
+    {
+        let n = match pipa_descriptor::instance_length(&data, d.instances, i) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        let ty = match pipa_descriptor::instance_type(&data, d.types, i) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        put(n);
+        put(ty as usize);
+        i += 1;
+    }
+    if !queries(&data, d.fixed_queries)
+        || !queries(&data, d.advice_queries)
+        || !queries(&data, d.instance_queries) {
+        return false;
+    }
+    put(d.selectors.left);
+    i = 0;
+    while i < d.selectors.left
+        decreases d.selectors.left - i
+    {
+        let s = match pipa_descriptor::selector(&data, d.selectors, i) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        put(s.degree as usize);
+        put(s.combination);
+        put(s.root as usize);
+        i += 1;
+    }
+    put(d.permutation.left);
+    i = 0;
+    while i < d.permutation.left
+        decreases d.permutation.left - i
+    {
+        let c = match pipa_descriptor::equality(&data, d.permutation, i) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        put(c.kind as usize);
+        put(c.index);
+        i += 1;
+    }
+    let mut gates = d.gates;
+    put(gates.left);
+    while gates.left > 0
+        decreases gates.left
+    {
+        let part = pipa_descriptor::next(&data, &mut gates);
+        let s = match part {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        let t = match pipa_descriptor::table(&data, s) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        if !expressions(&data, t) {
+            return false;
+        }
+    }
+    let mut lookups = d.lookups;
+    put(lookups.left);
+    while lookups.left > 0
+        decreases lookups.left
+    {
+        let part = pipa_descriptor::next(&data, &mut lookups);
+        let s = match part {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        let v = match pipa_descriptor::lookup(&data, s) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        if !expressions(&data, v.inputs) || !expressions(&data, v.tables) {
+            return false;
+        }
+    }
+    true
+}
+fn main() -> u8
+    uses io
+{
+    let kind = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let op = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let size = match number(4) {
+        Some(x) => x as usize,
+        None => {
+            return 1;
+        }
+    };
+    let start = match number(4) {
+        Some(x) => x as usize,
+        None => {
+            return 1;
+        }
+    };
+    let end = match number(4) {
+        Some(x) => x as usize,
+        None => {
+            return 1;
+        }
+    };
+    let mut data = [0u8; 20000];
+    if size > data.len() {
+        return 1;
+    }
+    let mut i: usize = 0;
+    while i < size
+        decreases size - i
+    {
+        data[i] = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        i += 1;
+    }
+    match pipa_descriptor::read(kind, &data, start, end) {
+        Some(d) => {
+            put(1);
+            if op == 1 && !show(&data, &d) {
+                return 2;
+            }
+        }
+        None => {
+            put(0);
+        }
+    }
+    0
+}

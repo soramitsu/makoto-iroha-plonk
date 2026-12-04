@@ -1,0 +1,84 @@
+use payload::Span;
+
+/// A count and the unread absolute byte range of a compact Norito vector.
+#[derive(Copy)]
+pub struct Table {
+    pub at: usize,
+    pub end: usize,
+    pub left: usize,
+}
+
+/// Authenticated Vesta Direct descriptor returned for the selected deployed circuit.
+/// All offsets refer to the same immutable input buffer passed to read().
+#[derive(Copy)]
+pub struct Descriptor {
+    seal: bool,
+    pub kind: u8,
+    pub digest: [u8; 32],
+    pub params_digest: [u8; 32],
+    pub k: usize,
+    pub degree: usize,
+    pub blinding: usize,
+    pub chunk: usize,
+    pub pieces: usize,
+    pub fixed: usize,
+    pub advice: usize,
+    pub compress: bool,
+    pub first_selector: usize,
+    pub instances: Table,
+    pub types: Table,
+    pub fixed_queries: Table,
+    pub advice_queries: Table,
+    pub instance_queries: Table,
+    pub selectors: Table,
+    pub gates: Table,
+    pub permutation: Table,
+    pub lookups: Table,
+}
+
+#[derive(Copy)]
+pub struct Query {
+    pub column: usize,
+    pub rotation: i32,
+}
+#[derive(Copy)]
+pub struct EqualityColumn {
+    pub kind: u8,
+    pub index: usize,
+}
+#[derive(Copy)]
+pub struct Selector {
+    pub degree: u8,
+    pub combination: usize,
+    pub root: u8,
+}
+#[derive(Copy)]
+pub struct Lookup {
+    pub inputs: Table,
+    pub tables: Table,
+}
+/// Postfix opcode, index operands and canonical scalar bytes for Constant/Scaled.
+#[derive(Copy)]
+pub struct Node {
+    pub kind: u8,
+    pub index: usize,
+    pub row: usize,
+    pub scalar: [u8; 32],
+}
+
+/// Admit the original canonical descriptor bytes of transfer (0), full redemption
+/// (1) or redemption with change (2), as selected by the caller's registered relation.
+pub fn read(kind: u8, data: &[u8], start: usize, end: usize) -> Option<Descriptor>;
+/// Open a nested Norito vector within an admitted descriptor.
+pub fn table(data: &[u8], span: Span) -> Option<Table>;
+/// Advance to the next length-framed element, enforcing the vector end.
+pub fn next(data: &[u8], it: &mut Table) -> Option<Span>;
+/// Read one element by ordinal.
+pub fn item(data: &[u8], it: Table, index: usize) -> Option<Span>;
+pub fn query(data: &[u8], it: Table, index: usize) -> Option<Query>;
+pub fn equality(data: &[u8], it: Table, index: usize) -> Option<EqualityColumn>;
+pub fn selector(data: &[u8], it: Table, index: usize) -> Option<Selector>;
+pub fn instance_length(data: &[u8], it: Table, index: usize) -> Option<usize>;
+pub fn instance_type(data: &[u8], it: Table, index: usize) -> Option<u8>;
+pub fn lookup(data: &[u8], span: Span) -> Option<Lookup>;
+pub fn node(data: &[u8], span: Span) -> Option<Node>;

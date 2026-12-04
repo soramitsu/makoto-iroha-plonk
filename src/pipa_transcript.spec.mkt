@@ -124,3 +124,8 @@ pub fn pallas_finished(r: &PallasReader) -> bool;
 
 /// Test that the reader consumed exactly the original byte count.
 pub fn vesta_finished(r: &VestaReader) -> bool;
+
+/// Bind exactly [start,end) of an immutable public-key carrier.
+pub fn vesta_binding_range(digest: &[u8; 32], vk: &[u8], start: usize, end: usize) -> Option<Fq>;
+/// Initialize the transcript over [start,end) of the original proof carrier.
+pub fn vesta_start_at(domain: &[u8; 8], start: usize, end: usize) -> Option<VestaReader>;

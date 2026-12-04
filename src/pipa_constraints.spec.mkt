@@ -1,0 +1,23 @@
+use pasta_field::Fp;
+use pipa_descriptor::Descriptor;
+
+#[derive(Copy)]
+pub struct Challenges {
+    pub beta: Fp,
+    pub gamma: Fp,
+    pub theta: Fp,
+    pub y: Fp,
+    pub x: Fp,
+    pub xn: Fp,
+}
+/// Fold the authenticated descriptor's gate, permutation and lookup constraints in
+/// stock Vesta verification order and divide by x^n-1. Supply the original descriptor
+/// buffer, the PIPA-R scalar workspace and the single public input column prefix.
+pub fn expected_h(
+    d: &Descriptor,
+    descriptor_bytes: &[u8],
+    evaluations: &[u8],
+    public_values: &[u8],
+    public_used: usize,
+    challenges: &Challenges,
+) -> Option<Fp>;

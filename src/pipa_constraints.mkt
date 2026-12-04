@@ -1,0 +1,525 @@
+use pipa_descriptor::Table;
+
+#[derive(Copy)]
+struct Masks {
+    first: Fp,
+    last: Fp,
+    active: Fp,
+}
+struct Acc {
+    ok: bool,
+    value: Fp,
+}
+
+// Each term contributes its position's power of y, including a zero term.
+fn fold(s: &mut Acc, y: Fp, value: Fp) {
+    s.value = pasta_field::fp_add(pasta_field::fp_mul(s.value, y), value);
+}
+fn scalar(data: &[u8], first: usize, index: usize, state: &mut Acc) -> Fp {
+    match pipa_values::get(&data, first, index) {
+        Some(v) => v,
+        None => {
+            state.ok = false;
+            pasta_field::fp_zero()
+        }
+    }
+}
+fn norm(value: Fp) -> Fp {
+    pasta_field::fp_sub(pasta_field::fp_square(value), pasta_field::fp_from_u64(5))
+}
+fn pow(base: Fp, exponent: usize) -> Fp {
+    let mut value = pasta_field::fp_one();
+    let mut factor = base;
+    let mut e = exponent;
+    while e > 0
+        decreases e
+    {
+        if (e & 1) != 0 {
+            value = pasta_field::fp_mul(value, factor);
+        }
+        factor = pasta_field::fp_square(factor);
+        e = e / 2;
+    }
+    value
+}
+// Rows n-b-1, n-b, ..., n-1, and 0. All three rational sums share one
+// denominator; a zero gap rejects the challenge before the inversion.
+fn masks(d: &Descriptor, ch: &Challenges) -> Option<Masks> {
+    let one = pasta_field::fp_one();
+    let zero = pasta_field::fp_zero();
+    if d.k > 32 || ch.x == zero || ch.xn == one {
+        return None;
+    }
+    let n = 1usize << (d.k as u32);
+    if d.blinding >= n {
+        return None;
+    }
+    let mut xn = ch.x;
+    let mut i: usize = 0;
+    while i < d.k
+        decreases d.k - i
+    {
+        xn = pasta_field::fp_square(xn);
+        i += 1;
+    }
+    if xn != ch.xn {
+        return None;
+    }
+    let root = pasta_field::fp_root_of_unity();
+    let mut omega = root;
+    i = d.k;
+    while i < 32
+        decreases 32 - i
+    {
+        omega = pasta_field::fp_square(omega);
+        i += 1;
+    }
+    let mut at = pow(omega, n - d.blinding - 1);
+    let mut first = zero;
+    let mut last = zero;
+    let mut blind = zero;
+    let mut denom = one;
+    let count = d.blinding + 2;
+    i = 0;
+    while i < count
+        decreases count - i
+    {
+        let gap = pasta_field::fp_sub(ch.x, at);
+        if gap == zero {
+            return None;
+        }
+        let weight = pasta_field::fp_mul(at, denom);
+        first = pasta_field::fp_mul(first, gap);
+        last = pasta_field::fp_mul(last, gap);
+        blind = pasta_field::fp_mul(blind, gap);
+        if i == 0 {
+            last = pasta_field::fp_add(last, weight);
+        } else if i + 1 == count {
+            first = pasta_field::fp_add(first, weight);
+        } else {
+            blind = pasta_field::fp_add(blind, weight);
+        }
+        denom = pasta_field::fp_mul(denom, gap);
+        at = pasta_field::fp_mul(at, omega);
+        i += 1;
+    }
+    let divisor = pasta_field::fp_mul(pasta_field::fp_from_u64(n as u64), denom);
+    let inv = match pasta_field::fp_invert(divisor) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let factor = pasta_field::fp_mul(pasta_field::fp_sub(ch.xn, one), inv);
+    let l0 = pasta_field::fp_mul(first, factor);
+    let lu = pasta_field::fp_mul(last, factor);
+    let lb = pasta_field::fp_mul(blind, factor);
+    Some(Masks {
+        first: l0,
+        last: lu,
+        active: pasta_field::fp_sub(pasta_field::fp_sub(one, lu), lb),
+    })
+}
+
+fn expression(bytes: &[u8], ops: Table, ev: &[u8], inputs: &[u8], rows: usize) -> Option<Fp> {
+    // MAX_EXPRESSION_STACK in the Rust descriptor contract is 1024 scalars.
+    let mut stack = [0u8; 32768];
+    let mut depth: usize = 0;
+    let mut iter = ops;
+    while iter.left > 0
+        decreases iter.left
+    {
+        let element = pipa_descriptor::next(&bytes, &mut iter);
+        let s = match element {
+            Some(x) => x,
+            None => {
+                return None;
+            }
+        };
+        let op = match pipa_descriptor::node(&bytes, s) {
+            Some(x) => x,
+            None => {
+                return None;
+            }
+        };
+        let mut v = pasta_field::fp_zero();
+        if op.kind == 0 || op.kind == 7 {
+            v = match pasta_field::fp_from_repr(&op.scalar) {
+                Some(x) => x,
+                None => {
+                    return None;
+                }
+            };
+        } else if op.kind == 1 || op.kind == 2 || op.kind == 3 {
+            let mut base: usize = 0;
+            let mut count: usize = 15;
+            if op.kind == 1 {
+                base = 15;
+                count = 22;
+            } else if op.kind == 3 {
+                base = 37;
+                count = 1;
+            }
+            if op.index >= count {
+                return None;
+            }
+            v = match pipa_values::get(&ev, base, op.index) {
+                Some(x) => x,
+                None => {
+                    return None;
+                }
+            };
+        } else if op.kind == 8 {
+            if op.index != 0 || op.row >= rows {
+                return None;
+            }
+            v = match pipa_values::get(&inputs, 0, op.row) {
+                Some(x) => x,
+                None => {
+                    return None;
+                }
+            };
+        }
+        if op.kind >= 4 && op.kind <= 7 {
+            if depth == 0 {
+                return None;
+            }
+            depth -= 1;
+            let right = match pipa_values::get(&stack, 0, depth) {
+                Some(x) => x,
+                None => {
+                    return None;
+                }
+            };
+            if op.kind == 4 {
+                v = pasta_field::fp_negate(right);
+            } else if op.kind == 7 {
+                v = pasta_field::fp_mul(right, v);
+            } else {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+                let left = match pipa_values::get(&stack, 0, depth) {
+                    Some(x) => x,
+                    None => {
+                        return None;
+                    }
+                };
+                if op.kind == 5 {
+                    v = pasta_field::fp_add(left, right);
+                } else {
+                    v = pasta_field::fp_mul(left, right);
+                }
+            }
+        }
+        if depth >= 1024 {
+            return None;
+        }
+        let saved = pipa_values::put(&mut stack, depth, v);
+        if !saved {
+            return None;
+        }
+        depth += 1;
+    }
+    if depth != 1 {
+        return None;
+    }
+    pipa_values::get(&stack, 0, 0)
+}
+fn fold_expressions(
+    state: &mut Acc,
+    bytes: &[u8],
+    polynomials: Table,
+    ev: &[u8],
+    inputs: &[u8],
+    rows: usize,
+    challenge: Fp,
+) -> bool {
+    let mut it = polynomials;
+    while it.left > 0
+        decreases it.left
+    {
+        let element = pipa_descriptor::next(&bytes, &mut it);
+        let s = match element {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        let ops = match pipa_descriptor::table(&bytes, s) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        let value = match expression(&bytes, ops, &ev, &inputs, rows) {
+            Some(x) => x,
+            None => {
+                return false;
+            }
+        };
+        fold(&mut state, challenge, value);
+    }
+    true
+}
+fn zero_query(data: &[u8], queries: Table, index: usize) -> Option<usize> {
+    let mut i: usize = 0;
+    while i < queries.left
+        decreases queries.left - i
+    {
+        let q = match pipa_descriptor::query(&data, queries, i) {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        if q.column == index && q.rotation == 0 {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+fn permute(
+    state: &mut Acc,
+    d: &Descriptor,
+    bytes: &[u8],
+    ev: &[u8],
+    m: Masks,
+    ch: &Challenges,
+) -> bool {
+    let one = pasta_field::fp_one();
+    let z0 = scalar(&ev, 46, 0, &mut state);
+    let zlast = scalar(&ev, 46, 6, &mut state);
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.first, pasta_field::fp_sub(one, z0)));
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.last, pasta_field::fp_sub(zlast, one)));
+    let mut set: usize = 1;
+    while set < 3
+        decreases 3 - set
+    {
+        let prod = scalar(&ev, 46, set * 3, &mut state);
+        let prev = scalar(&ev, 46, (set - 1) * 3 + 2, &mut state);
+        fold(&mut state, ch.y, pasta_field::fp_mul(m.first, pasta_field::fp_sub(prod, prev)));
+        set += 1;
+    }
+    let mut delta = pasta_field::fp_mul(ch.beta, ch.x);
+    let step = pasta_field::fp_delta();
+    let mut i: usize = 0;
+    set = 0;
+    while set < 3
+        decreases 3 - set
+    {
+        let mut left = scalar(&ev, 46, 3 * set + 1, &mut state);
+        let mut right = scalar(&ev, 46, 3 * set, &mut state);
+        let limit = (set + 1) * d.chunk;
+        while i < d.permutation.left && i < limit
+            decreases d.permutation.left - i
+        {
+            let col = match pipa_descriptor::equality(&bytes, d.permutation, i) {
+                Some(v) => v,
+                None => {
+                    return false;
+                }
+            };
+            let mut queries = d.advice_queries;
+            let mut base: usize = 0;
+            if col.kind == 1 {
+                queries = d.fixed_queries;
+                base = 15;
+            } else if col.kind == 2 {
+                queries = d.instance_queries;
+                base = 37;
+            }
+            let q = match zero_query(&bytes, queries, col.index) {
+                Some(v) => v,
+                None => {
+                    return false;
+                }
+            };
+            let value = scalar(&ev, base, q, &mut state);
+            let sigma = scalar(&ev, 38, i, &mut state);
+            let a = pasta_field::fp_add(
+                pasta_field::fp_add(value, pasta_field::fp_mul(ch.beta, sigma)),
+                ch.gamma,
+            );
+            let b = pasta_field::fp_add(pasta_field::fp_add(value, delta), ch.gamma);
+            left = pasta_field::fp_mul(left, norm(a));
+            right = pasta_field::fp_mul(right, norm(b));
+            delta = pasta_field::fp_mul(delta, step);
+            i += 1;
+        }
+        fold(&mut state, ch.y, pasta_field::fp_mul(m.active, pasta_field::fp_sub(left, right)));
+        set += 1;
+    }
+    state.ok && i == d.permutation.left
+}
+fn lookup_terms(
+    state: &mut Acc,
+    d: &Descriptor,
+    bytes: &[u8],
+    ev: &[u8],
+    inputs: &[u8],
+    rows: usize,
+    m: Masks,
+    ch: &Challenges,
+) -> bool {
+    let s = match pipa_descriptor::item(&bytes, d.lookups, 0) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let argument = match pipa_descriptor::lookup(&bytes, s) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let mut input = Acc { ok: true, value: pasta_field::fp_zero() };
+    let mut table_side = Acc { ok: true, value: pasta_field::fp_zero() };
+    let valid1 = fold_expressions(
+        &mut input,
+        &bytes,
+        argument.inputs,
+        &ev,
+        &inputs,
+        rows,
+        ch.theta,
+    );
+    let valid2 = fold_expressions(
+        &mut table_side,
+        &bytes,
+        argument.tables,
+        &ev,
+        &inputs,
+        rows,
+        ch.theta,
+    );
+    if !valid1 || !valid2 {
+        return false;
+    }
+    let one = pasta_field::fp_one();
+    let z = scalar(&ev, 55, 0, &mut state);
+    let zn = scalar(&ev, 55, 1, &mut state);
+    let a = scalar(&ev, 55, 2, &mut state);
+    let a_prev = scalar(&ev, 55, 3, &mut state);
+    let t = scalar(&ev, 55, 4, &mut state);
+    let lhs = pasta_field::fp_mul(
+        pasta_field::fp_mul(zn, norm(pasta_field::fp_add(a, ch.beta))),
+        norm(pasta_field::fp_add(t, ch.gamma)),
+    );
+    let rhs = pasta_field::fp_mul(
+        pasta_field::fp_mul(z, norm(pasta_field::fp_add(input.value, ch.beta))),
+        norm(pasta_field::fp_add(table_side.value, ch.gamma)),
+    );
+    let a_s = pasta_field::fp_sub(a, t);
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.first, pasta_field::fp_sub(one, z)));
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.last, pasta_field::fp_sub(z, one)));
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.active, pasta_field::fp_sub(lhs, rhs)));
+    fold(&mut state, ch.y, pasta_field::fp_mul(m.first, a_s));
+    fold(
+        &mut state,
+        ch.y,
+        pasta_field::fp_mul(m.active, pasta_field::fp_mul(a_s, pasta_field::fp_sub(a, a_prev))),
+    );
+    state.ok
+}
+pub fn expected_h(
+    d: &Descriptor,
+    descriptor_bytes: &[u8],
+    evaluations: &[u8],
+    public_values: &[u8],
+    public_used: usize,
+    challenges: &Challenges,
+) -> Option<Fp> {
+    if evaluations.len() < 61 * 32
+        || d.fixed_queries.left != 22
+        || d.advice_queries.left != 15
+        || d.instance_queries.left != 1
+        || d.instances.left != 1
+        || d.types.left != 1
+        || d.permutation.left != 8
+        || d.chunk != 3
+        || d.lookups.left != 1 {
+        return None;
+    }
+    let rows = match pipa_descriptor::instance_length(&descriptor_bytes, d.instances, 0) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let kind = match pipa_descriptor::instance_type(&descriptor_bytes, d.types, 0) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    if !instance_column::vesta_admit(kind as u64, &public_values, public_used, rows as u32) {
+        return None;
+    }
+    let m = match masks(&d, &challenges) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let mut state = Acc { ok: true, value: pasta_field::fp_zero() };
+    let mut gates = d.gates;
+    while gates.left > 0
+        decreases gates.left
+    {
+        let piece = pipa_descriptor::next(&descriptor_bytes, &mut gates);
+        let s = match piece {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        let polys = match pipa_descriptor::table(&descriptor_bytes, s) {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        let ok = fold_expressions(
+            &mut state,
+            &descriptor_bytes,
+            polys,
+            &evaluations,
+            &public_values,
+            rows,
+            challenges.y,
+        );
+        if !ok {
+            return None;
+        }
+    }
+    let a = permute(&mut state, &d, &descriptor_bytes, &evaluations, m, &challenges);
+    if !a {
+        return None;
+    }
+    let b = lookup_terms(
+        &mut state,
+        &d,
+        &descriptor_bytes,
+        &evaluations,
+        &public_values,
+        rows,
+        m,
+        &challenges,
+    );
+    if !b {
+        return None;
+    }
+    let inv = match pasta_field::fp_invert(
+        pasta_field::fp_sub(challenges.xn, pasta_field::fp_one()),
+    ) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    Some(pasta_field::fp_mul(state.value, inv))
+}

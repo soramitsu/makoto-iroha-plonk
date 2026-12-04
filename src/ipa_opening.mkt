@@ -1295,3 +1295,6 @@ fn vesta_top_bit_is_first_round() {
     assert scaled == Some(expected_scaled);
     assert missing == None;
 }
+pub fn vesta_pinned_degree(params: &[u8]) -> Option<usize> {
+    pinned_degree(&params, false)
+}

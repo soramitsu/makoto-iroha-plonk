@@ -1,0 +1,26 @@
+use payload::Span;
+/// Whole-proof decisions for the fixed stock confidential relations.
+pub enum Verdict {
+    Verified,
+    UnsupportedRelation,
+    Descriptor,
+    Key,
+    Instances,
+    Parameters,
+    MalformedProof,
+    InvalidProof,
+}
+/// Verify the original Vesta Direct PLONK proof against the selected compiled key and public column.
+/// All spans are half-open offsets into their corresponding immutable original buffers. The outer
+/// carrier, registration, backend, asset and ledger checks belong to the calling protocol.
+pub fn verify(
+    kind: u8,
+    key_carrier: &[u8],
+    descriptor: Span,
+    vk: Span,
+    public_values: &[u8],
+    column: Span,
+    proof_buffer: &[u8],
+    transcript: Span,
+    params: &[u8],
+) -> Verdict;

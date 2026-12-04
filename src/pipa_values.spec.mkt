@@ -1,0 +1,4 @@
+/// Decode canonical Vesta scalar at word (first + index) in the packed byte slice.
+pub fn get(data: &[u8], first: usize, index: usize) -> Option<pasta_field::Fp>;
+/// Write one canonical Vesta scalar into a public verifier scratch buffer.
+pub fn put(data: &mut [u8], index: usize, value: pasta_field::Fp) -> bool;

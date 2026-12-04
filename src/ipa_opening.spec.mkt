@@ -42,3 +42,5 @@ pub fn vesta_verify(
     suffix: bool,
     params: &[u8],
 ) -> bool;
+/// Verify the entire Vesta parameter artifact and return its pinned degree.
+pub fn vesta_pinned_degree(params: &[u8]) -> Option<usize>;

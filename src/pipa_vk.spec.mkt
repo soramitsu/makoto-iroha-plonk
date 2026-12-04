@@ -1,0 +1,23 @@
+/// A Vesta VK admitted for the selected deployed confidential relation.
+/// Point offsets refer to the original immutable input bytes.
+#[derive(Copy)]
+pub struct Key {
+    seal: bool,
+    pub kind: u8,
+    pub binding: pasta_field::Fq,
+    pub first_point: usize,
+    pub fixed_count: usize,
+    pub sigma_count: usize,
+}
+/// Authenticate the relation-specific complete key, decode its header and all
+/// commitments, and compute the descriptor-bound transcript representation.
+pub fn read(
+    desc: &pipa_descriptor::Descriptor,
+    input: &[u8],
+    start: usize,
+    end: usize,
+) -> Option<Key>;
+/// Read an admitted fixed commitment by column index.
+pub fn fixed(key: &Key, input: &[u8], index: usize) -> Option<vesta::Point>;
+/// Read an admitted permutation-sigma commitment.
+pub fn sigma(key: &Key, input: &[u8], index: usize) -> Option<vesta::Point>;

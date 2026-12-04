@@ -1,0 +1,18 @@
+/// Combined polynomial commitment, evaluation challenge and value for the final IPA opening.
+#[derive(Copy)]
+pub struct Opening {
+    pub commitment: vesta::Point,
+    pub x: pasta_field::Fp,
+    pub value: pasta_field::Fp,
+}
+/// Reduce the exact static queries of the three admitted confidential relations.
+pub fn reduce(
+    r: &mut pipa_transcript::VestaReader,
+    input: &[u8],
+    proof_start: usize,
+    key: &pipa_vk::Key,
+    key_bytes: &[u8],
+    evals: &[u8],
+    x: pasta_field::Fp,
+    xn: pasta_field::Fp,
+) -> Option<Opening>;

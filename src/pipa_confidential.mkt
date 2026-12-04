@@ -1,0 +1,288 @@
+fn consume_points(r: &mut pipa_transcript::VestaReader, input: &[u8], count: usize) -> bool {
+    let mut i: usize = 0;
+    while i < count
+        decreases count - i
+    {
+        let point = pipa_transcript::vesta_read_point(&mut r, &input);
+        if point == None {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+fn scalars(
+    r: &mut pipa_transcript::VestaReader,
+    input: &[u8],
+    evals: &mut [u8],
+    first: usize,
+    count: usize,
+) -> bool {
+    let mut i: usize = 0;
+    while i < count
+        decreases count - i
+    {
+        let raw = pipa_transcript::vesta_read_scalar(&mut r, &input);
+        let word = match raw {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        let wrote = pipa_values::put(&mut evals, first + i, word);
+        if !wrote {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+// Structural classification is only needed if the numeric reduction or terminal equation fails.
+// This prevents a malformed encoding and a decoded-but-false proof from sharing a decision.
+fn classify(input: &[u8], start: usize) -> Verdict {
+    let mut index: usize = 0;
+    while index < 118
+        decreases 118 - index
+    {
+        let mut b = [0u8; 32];
+        let mut j: usize = 0;
+        while j < 32
+            decreases 32 - j
+        {
+            b[j] = input[start + 32 * index + j];
+            j += 1;
+        }
+        if index < 23 || index == 82 || (index >= 88 && index <= 114) {
+            let point = vesta::decode_commitment(&b);
+            if point == None {
+                return Verdict::MalformedProof;
+            }
+        } else if index == 117 {
+            let point = vesta::decode(&b);
+            if point == None {
+                return Verdict::MalformedProof;
+            }
+        } else {
+            let scalar = pasta_field::fp_from_repr(&b);
+            if scalar == None {
+                return Verdict::MalformedProof;
+            }
+        }
+        index += 1;
+    }
+    Verdict::InvalidProof
+}
+pub fn verify(
+    kind: u8,
+    key_carrier: &[u8],
+    descriptor: Span,
+    vk: Span,
+    public_values: &[u8],
+    column: Span,
+    proof_buffer: &[u8],
+    transcript: Span,
+    params: &[u8],
+) -> Verdict {
+    if kind > 2 {
+        return Verdict::UnsupportedRelation;
+    }
+    let d = match pipa_descriptor::read(kind, &key_carrier, descriptor.start, descriptor.end) {
+        Some(d) => d,
+        None => {
+            return Verdict::Descriptor;
+        }
+    };
+    let key = match pipa_vk::read(&d, &key_carrier, vk.start, vk.end) {
+        Some(v) => v,
+        None => {
+            return Verdict::Key;
+        }
+    };
+    let expected = if kind == 1 { 8usize } else { 9usize };
+    let rows = match pipa_descriptor::instance_length(&key_carrier, d.instances, 0) {
+        Some(t) => t,
+        None => {
+            return Verdict::Descriptor;
+        }
+    };
+    let tag = match pipa_descriptor::instance_type(&key_carrier, d.types, 0) {
+        Some(t) => t,
+        None => {
+            return Verdict::Descriptor;
+        }
+    };
+    if rows != expected || tag != 0 || d.types.left != 1 || d.instances.left != 1 {
+        return Verdict::Descriptor;
+    }
+    if column.start > column.end
+        || column.end > public_values.len()
+        || column.end - column.start != rows * 32 {
+        return Verdict::Instances;
+    }
+    let mut public = [0u8; 288];
+    let mut j: usize = 0;
+    while j < rows * 32
+        decreases rows * 32 - j
+    {
+        public[j] = public_values[column.start + j];
+        j += 1;
+    }
+    let admitted = instance_column::vesta_admit(tag as u64, &public, rows * 32, rows as u32);
+    if !admitted {
+        return Verdict::Instances;
+    }
+    // Statement admission authenticates the selected degree before interpreting the proof.
+    let dk = ipa_opening::vesta_pinned_degree(&params);
+    if dk != Some(d.k) {
+        return Verdict::Parameters;
+    }
+    if transcript.start > transcript.end
+        || transcript.end > proof_buffer.len()
+        || transcript.end - transcript.start != 3776 {
+        return Verdict::MalformedProof;
+    }
+    let domain: [u8; 8] = [112, 105, 112, 97, 45, 114, 98, 49];
+    let mut r = match pipa_transcript::vesta_start_at(&domain, transcript.start, transcript.end) {
+        Some(t) => t,
+        None => {
+            return Verdict::MalformedProof;
+        }
+    };
+    let lengths = [rows as u32];
+    let tags = [tag];
+    pipa_transcript::vesta_prelude(&mut r, key.binding, &lengths, &tags);
+    j = 0;
+    while j < rows
+        decreases rows - j
+    {
+        let v = match pipa_values::get(&public, 0, j) {
+            Some(t) => t,
+            None => {
+                return Verdict::Instances;
+            }
+        };
+        pipa_transcript::vesta_scalar(&mut r, v);
+        j += 1;
+    }
+    let advice = consume_points(&mut r, &proof_buffer, d.advice);
+    if !advice {
+        return Verdict::MalformedProof;
+    }
+    let theta = pipa_transcript::vesta_squeeze(&mut r);
+    let lookup = consume_points(&mut r, &proof_buffer, 2);
+    if !lookup {
+        return Verdict::MalformedProof;
+    }
+    let beta = pipa_transcript::vesta_squeeze(&mut r);
+    let gamma = pipa_transcript::vesta_squeeze(&mut r);
+    let products = consume_points(&mut r, &proof_buffer, 5);
+    if !products {
+        return Verdict::MalformedProof;
+    }
+    let y = pipa_transcript::vesta_squeeze(&mut r);
+    let quotient = consume_points(&mut r, &proof_buffer, d.pieces);
+    if !quotient {
+        return Verdict::MalformedProof;
+    }
+    let raw = pipa_transcript::vesta_squeeze(&mut r);
+    let x = pipa_transcript::vesta_evaluation(raw);
+    let mut xn = x;
+    j = 0;
+    while j < d.k
+        decreases d.k - j
+    {
+        xn = pasta_field::fp_square(xn);
+        j += 1;
+    }
+    if pasta_field::fp_is_zero(x) || xn == pasta_field::fp_one() {
+        return Verdict::InvalidProof;
+    }
+    let query = match pipa_descriptor::query(&key_carrier, d.instance_queries, 0) {
+        Some(q) => q,
+        None => {
+            return Verdict::Descriptor;
+        }
+    };
+    if d.instance_queries.left != 1 || query.column != 0 {
+        return Verdict::Descriptor;
+    }
+    let cv = match instance_column::vesta_evaluate(
+        &public,
+        rows * 32,
+        query.rotation,
+        x,
+        xn,
+        d.k as u32,
+    ) {
+        Some(t) => t,
+        None => {
+            return Verdict::InvalidProof;
+        }
+    };
+    let mut evals = [0u8; 1984];
+    let put_column = pipa_values::put(&mut evals, 37, cv);
+    let ae = scalars(&mut r, &proof_buffer, &mut evals, 0, 15);
+    let fe = scalars(&mut r, &proof_buffer, &mut evals, 15, 22);
+    let random = scalars(&mut r, &proof_buffer, &mut evals, 60, 1);
+    let sigma = scalars(&mut r, &proof_buffer, &mut evals, 38, 8);
+    let perms = scalars(&mut r, &proof_buffer, &mut evals, 46, 8);
+    let lookups = scalars(&mut r, &proof_buffer, &mut evals, 55, 5);
+    if !put_column || !ae || !fe || !random || !sigma || !perms || !lookups {
+        return Verdict::MalformedProof;
+    }
+    let challenges = pipa_constraints::Challenges {
+        beta: beta,
+        gamma: gamma,
+        theta: theta,
+        y: y,
+        x: x,
+        xn: xn,
+    };
+    let h = match pipa_constraints::expected_h(
+        &d,
+        &key_carrier,
+        &evals,
+        &public,
+        rows * 32,
+        &challenges,
+    ) {
+        Some(t) => t,
+        None => {
+            return Verdict::InvalidProof;
+        }
+    };
+    let put_h = pipa_values::put(&mut evals, 61, h);
+    if !put_h {
+        return Verdict::InvalidProof;
+    }
+    let reduction = pipa_multiopen::reduce(
+        &mut r,
+        &proof_buffer,
+        transcript.start,
+        &key,
+        &key_carrier,
+        &evals,
+        x,
+        xn,
+    );
+    let opening = match reduction {
+        Some(t) => t,
+        None => {
+            return classify(&proof_buffer, transcript.start);
+        }
+    };
+    let accepted = ipa_opening::vesta_verify(
+        &mut r,
+        &proof_buffer,
+        d.k,
+        opening.commitment,
+        opening.x,
+        opening.value,
+        true,
+        &params,
+    );
+    if accepted {
+        return Verdict::Verified;
+    }
+    classify(&proof_buffer, transcript.start)
+}

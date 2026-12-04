@@ -1,12 +1,12 @@
 // The protocol digest and canonical VK bytes occupy one personalized BLAKE2b stream.
-fn binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<[u8; 64]> {
-    if used > vk.len() {
+fn binding(digest: &[u8; 32], vk: &[u8], start: usize, end: usize) -> Option<[u8; 64]> {
+    if start > end || end > vk.len() {
         return None;
     }
     let domain: [u8; 16] = [73, 114, 111, 104, 97, 45, 80, 108, 111, 110, 107, 86, 75, 45, 118, 50];
     let mut hash = blake2::start512_personal(&domain);
     let first = blake2::update512(&mut hash, &digest, 0, 32);
-    let rest = blake2::update512(&mut hash, &vk, 0, used);
+    let rest = blake2::update512(&mut hash, &vk, start, end);
     if !first || !rest {
         return None;
     }
@@ -14,7 +14,7 @@ fn binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<[u8; 64]> {
 }
 
 pub fn pallas_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fp> {
-    match binding(&digest, &vk, used) {
+    match binding(&digest, &vk, 0, used) {
         Some(wide) => Some(pasta_field::fp_from_uniform_bytes(&wide)),
         None => None,
     }
@@ -40,7 +40,10 @@ pub fn pallas_multiopening(raw: Fq) -> Fq {
 }
 
 pub fn vesta_binding(digest: &[u8; 32], vk: &[u8], used: usize) -> Option<Fq> {
-    match binding(&digest, &vk, used) {
+    vesta_binding_range(&digest, &vk, 0, used)
+}
+pub fn vesta_binding_range(digest: &[u8; 32], vk: &[u8], start: usize, end: usize) -> Option<Fq> {
+    match binding(&digest, &vk, start, end) {
         Some(wide) => Some(pasta_field::fq_from_uniform_bytes(&wide)),
         None => None,
     }
@@ -359,4 +362,24 @@ pub fn pallas_finished(r: &PallasReader) -> bool {
 
 pub fn vesta_finished(r: &VestaReader) -> bool {
     r.offset == r.size
+}
+
+pub fn vesta_start_at(domain: &[u8; 8], start: usize, end: usize) -> Option<VestaReader> {
+    if start > end {
+        return None;
+    }
+    let mut r = vesta_start(&domain, end);
+    r.offset = start;
+    Some(r)
+}
+#[test]
+fn vesta_range_matches_prefix() {
+    let digest = [13u8; 32];
+    let raw: [u8; 2] = [19, 21];
+    let packed: [u8; 4] = [85, 19, 21, 79];
+    let first = vesta_binding(&digest, &raw, 2);
+    let second = vesta_binding_range(&digest, &packed, 1, 3);
+    let reversed = vesta_binding_range(&digest, &packed, 3, 2);
+    assert first == second;
+    assert reversed == None;
 }

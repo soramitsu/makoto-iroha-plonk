@@ -1,0 +1,595 @@
+const SLOT_KIND: [u8; 47] = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+    3,
+    4,
+    5,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    7,
+    8,
+];
+const SLOT_INDEX: [u8; 47] = [
+    0,
+    1,
+    2,
+    3,
+    4,
+    8,
+    5,
+    6,
+    7,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    0,
+    0,
+];
+const SLOT_SET: [u8; 47] = [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    2,
+    2,
+    4,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
+const SLOT_VALUES: [u8; 141] = [
+    0,
+    255,
+    255,
+    1,
+    255,
+    255,
+    2,
+    255,
+    255,
+    3,
+    255,
+    255,
+    4,
+    5,
+    6,
+    7,
+    14,
+    255,
+    8,
+    11,
+    255,
+    9,
+    12,
+    255,
+    10,
+    13,
+    255,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    255,
+    55,
+    56,
+    255,
+    57,
+    58,
+    255,
+    59,
+    255,
+    255,
+    15,
+    255,
+    255,
+    16,
+    255,
+    255,
+    17,
+    255,
+    255,
+    18,
+    255,
+    255,
+    19,
+    255,
+    255,
+    20,
+    255,
+    255,
+    21,
+    255,
+    255,
+    22,
+    255,
+    255,
+    23,
+    255,
+    255,
+    24,
+    255,
+    255,
+    25,
+    255,
+    255,
+    26,
+    255,
+    255,
+    27,
+    255,
+    255,
+    28,
+    255,
+    255,
+    29,
+    255,
+    255,
+    30,
+    255,
+    255,
+    31,
+    255,
+    255,
+    32,
+    255,
+    255,
+    33,
+    255,
+    255,
+    34,
+    255,
+    255,
+    35,
+    255,
+    255,
+    36,
+    255,
+    255,
+    38,
+    255,
+    255,
+    39,
+    255,
+    255,
+    40,
+    255,
+    255,
+    41,
+    255,
+    255,
+    42,
+    255,
+    255,
+    43,
+    255,
+    255,
+    44,
+    255,
+    255,
+    45,
+    255,
+    255,
+    61,
+    255,
+    255,
+    60,
+    255,
+    255,
+];
+const SET_SIZE: [u8; 5] = [1, 3, 2, 3, 2];
+const SET_POINT: [u8; 15] = [0, 255, 255, 0, 1, 2, 0, 1, 255, 0, 1, 3, 0, 2, 255];
+
+// Complete curve operations include the identity for accumulated commitments.
+fn proof_point(data: &[u8], first: usize, index: usize) -> Option<vesta::Point> {
+    if first > data.len() || index >= (data.len() - first) / 32 {
+        return None;
+    }
+    let mut b = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        b[i] = data[first + 32 * index + i];
+        i += 1;
+    }
+    vesta::decode_commitment(&b)
+}
+fn slot_point(
+    slot: usize,
+    h: vesta::Point,
+    input: &[u8],
+    first: usize,
+    key: &pipa_vk::Key,
+    key_bytes: &[u8],
+) -> Option<vesta::Point> {
+    let kind = SLOT_KIND[slot];
+    let index = SLOT_INDEX[slot] as usize;
+    if kind == 0 {
+        return proof_point(&input, first, index);
+    }
+    if kind == 1 {
+        return pipa_vk::fixed(&key, &key_bytes, index);
+    }
+    if kind == 2 {
+        return proof_point(&input, first, 11 + index);
+    }
+    if kind == 3 {
+        return proof_point(&input, first, 14);
+    }
+    if kind == 4 {
+        return proof_point(&input, first, 9);
+    }
+    if kind == 5 {
+        return proof_point(&input, first, 10);
+    }
+    if kind == 6 {
+        return pipa_vk::sigma(&key, &key_bytes, index);
+    }
+    if kind == 7 {
+        return Some(h);
+    }
+    if kind == 8 {
+        return proof_point(&input, first, 15);
+    }
+    None
+}
+fn h_commitment(input: &[u8], first: usize, xn: pasta_field::Fp) -> Option<vesta::Point> {
+    let mut h = vesta::identity();
+    let mut i: usize = 7;
+    while i > 0
+        decreases i
+    {
+        i -= 1;
+        let p = match proof_point(&input, first, 16 + i) {
+            Some(q) => q,
+            None => {
+                return None;
+            }
+        };
+        h = vesta::add(vesta::mul(h, xn), p);
+    }
+    Some(h)
+}
+fn roots(points: &mut [u8; 128], x: pasta_field::Fp) -> bool {
+    let mut omega = pasta_field::fp_root_of_unity();
+    let mut bits: usize = 19;
+    while bits > 0
+        decreases bits
+    {
+        omega = pasta_field::fp_square(omega);
+        bits -= 1;
+    }
+    let inv = match pasta_field::fp_invert(omega) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let inv2 = pasta_field::fp_square(inv);
+    let inv6 = pasta_field::fp_mul(inv2, pasta_field::fp_square(inv2));
+    let a = pipa_values::put(&mut points, 0, x);
+    let b = pipa_values::put(&mut points, 1, pasta_field::fp_mul(x, omega));
+    let c = pipa_values::put(&mut points, 2, pasta_field::fp_mul(x, inv));
+    let d = pipa_values::put(&mut points, 3, pasta_field::fp_mul(x, inv6));
+    a && b && c && d
+}
+fn compressed(
+    group: usize,
+    index: usize,
+    evals: &[u8],
+    challenge: pasta_field::Fp,
+) -> Option<pasta_field::Fp> {
+    let mut sum = pasta_field::fp_zero();
+    let mut slot: usize = 0;
+    while slot < 47
+        decreases 47 - slot
+    {
+        if SLOT_SET[slot] as usize == group {
+            let at = SLOT_VALUES[slot * 3 + index] as usize;
+            let value = match pipa_values::get(&evals, 0, at) {
+                Some(t) => t,
+                None => {
+                    return None;
+                }
+            };
+            sum = pasta_field::fp_add(pasta_field::fp_mul(sum, challenge), value);
+        }
+        slot += 1;
+    }
+    Some(sum)
+}
+fn quotient_term(
+    group: usize,
+    points: &[u8],
+    evals: &[u8],
+    x1: pasta_field::Fp,
+    x3: pasta_field::Fp,
+    q: pasta_field::Fp,
+) -> Option<pasta_field::Fp> {
+    let count = SET_SIZE[group] as usize;
+    let mut interpolation = pasta_field::fp_zero();
+    let mut divisor = pasta_field::fp_one();
+    let mut j: usize = 0;
+    while j < count
+        decreases count - j
+    {
+        let index = SET_POINT[group * 3 + j] as usize;
+        let here = match pipa_values::get(&points, 0, index) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        divisor = pasta_field::fp_mul(divisor, pasta_field::fp_sub(x3, here));
+        let value = match compressed(group, j, &evals, x1) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        let mut num = value;
+        let mut den = pasta_field::fp_one();
+        let mut m: usize = 0;
+        while m < count
+            decreases count - m
+        {
+            if m != j {
+                let other_index = SET_POINT[group * 3 + m] as usize;
+                let other = match pipa_values::get(&points, 0, other_index) {
+                    Some(t) => t,
+                    None => {
+                        return None;
+                    }
+                };
+                num = pasta_field::fp_mul(num, pasta_field::fp_sub(x3, other));
+                den = pasta_field::fp_mul(den, pasta_field::fp_sub(here, other));
+            }
+            m += 1;
+        }
+        let inv = match pasta_field::fp_invert(den) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        interpolation = pasta_field::fp_add(interpolation, pasta_field::fp_mul(num, inv));
+        j += 1;
+    }
+    let inv = match pasta_field::fp_invert(divisor) {
+        Some(t) => t,
+        None => {
+            return None;
+        }
+    };
+    Some(pasta_field::fp_mul(pasta_field::fp_sub(q, interpolation), inv))
+}
+pub fn reduce(
+    r: &mut pipa_transcript::VestaReader,
+    input: &[u8],
+    proof_start: usize,
+    key: &pipa_vk::Key,
+    key_bytes: &[u8],
+    evals: &[u8],
+    x: pasta_field::Fp,
+    xn: pasta_field::Fp,
+) -> Option<Opening> {
+    let x1 = pipa_transcript::vesta_squeeze(&mut r);
+    let x2 = pipa_transcript::vesta_squeeze(&mut r);
+    let qp = pipa_transcript::vesta_read_point(&mut r, &input);
+    let q = match qp {
+        Some(point) => point,
+        None => {
+            return None;
+        }
+    };
+    let raw = pipa_transcript::vesta_squeeze(&mut r);
+    let x3 = pipa_transcript::vesta_multiopening(raw);
+    let mut domain = x3;
+    let mut bits: usize = 13;
+    while bits > 0
+        decreases bits
+    {
+        domain = pasta_field::fp_square(domain);
+        bits -= 1;
+    }
+    if domain == pasta_field::fp_one() {
+        return None;
+    }
+    let mut points = [0u8; 128];
+    let populated = roots(&mut points, x);
+    if !populated {
+        return None;
+    }
+    let mut i: usize = 0;
+    while i < 4
+        decreases 4 - i
+    {
+        let point = match pipa_values::get(&points, 0, i) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        if point == x3 {
+            return None;
+        }
+        i += 1;
+    }
+    let mut qvalues = [0u8; 160];
+    let mut group: usize = 0;
+    let mut combined_value = pasta_field::fp_zero();
+    while group < 5
+        decreases 5 - group
+    {
+        let word = pipa_transcript::vesta_read_scalar(&mut r, &input);
+        let qvalue = match word {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        let saved = pipa_values::put(&mut qvalues, group, qvalue);
+        if !saved {
+            return None;
+        }
+        let term = match quotient_term(group, &points, &evals, x1, x3, qvalue) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        combined_value = pasta_field::fp_add(pasta_field::fp_mul(combined_value, x2), term);
+        group += 1;
+    }
+    let x4 = pipa_transcript::vesta_squeeze(&mut r);
+    let h = match h_commitment(&input, proof_start, xn) {
+        Some(p) => p,
+        None => {
+            return None;
+        }
+    };
+    let mut combined = q;
+    group = 0;
+    while group < 5
+        decreases 5 - group
+    {
+        let mut set_sum = vesta::identity();
+        let mut slot: usize = 0;
+        while slot < 47
+            decreases 47 - slot
+        {
+            if SLOT_SET[slot] as usize == group {
+                let p = match slot_point(slot, h, &input, proof_start, &key, &key_bytes) {
+                    Some(t) => t,
+                    None => {
+                        return None;
+                    }
+                };
+                set_sum = vesta::add(vesta::mul(set_sum, x1), p);
+            }
+            slot += 1;
+        }
+        combined = vesta::add(vesta::mul(combined, x4), set_sum);
+        let qvalue = match pipa_values::get(&qvalues, 0, group) {
+            Some(t) => t,
+            None => {
+                return None;
+            }
+        };
+        combined_value = pasta_field::fp_add(pasta_field::fp_mul(combined_value, x4), qvalue);
+        group += 1;
+    }
+    Some(Opening { commitment: combined, x: x3, value: combined_value })
+}

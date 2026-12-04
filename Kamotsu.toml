@@ -7,9 +7,10 @@ edition = "2027"
 makoto = "0.1.0"
 
 [library]
-modules = ["pipa_transcript", "ipa_opening", "instance_column"]
+modules = ["pipa_transcript", "ipa_opening", "instance_column", "pipa_descriptor", "pipa_vk", "pipa_values", "pipa_multiopen", "pipa_constraints", "pipa_confidential"]
 
 [dependencies]
+norito = { path = "../norito" }
 sha2 = { path = "../sha2" }
 blake2 = { path = "../blake2" }
 iroha_pasta = { path = "../iroha_pasta" }

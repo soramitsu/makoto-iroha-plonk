@@ -1,0 +1,30 @@
+pub fn get(data: &[u8], first: usize, index: usize) -> Option<pasta_field::Fp> {
+    let count = data.len() / 32;
+    if first > count || index >= count - first {
+        return None;
+    }
+    let at = (first + index) * 32;
+    let mut word = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        word[i] = data[at + i];
+        i += 1;
+    }
+    pasta_field::fp_from_repr(&word)
+}
+pub fn put(data: &mut [u8], index: usize, value: pasta_field::Fp) -> bool {
+    if index >= data.len() / 32 {
+        return false;
+    }
+    let word = pasta_field::fp_to_repr(value);
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        data[index * 32 + i] = word[i];
+        i += 1;
+    }
+    true
+}

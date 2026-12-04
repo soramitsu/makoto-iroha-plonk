@@ -1,0 +1,471 @@
+use payload::Layout;
+
+struct Cursor {
+    at: usize,
+    end: usize,
+    ok: bool,
+}
+fn cursor(s: Span) -> Cursor {
+    Cursor { at: s.start, end: s.end, ok: s.start <= s.end }
+}
+fn done(c: &Cursor) -> bool {
+    c.ok && c.at == c.end
+}
+fn empty() -> Span {
+    Span { start: 0, end: 0 }
+}
+
+fn field(data: &[u8], c: &mut Cursor) -> Span {
+    if c.ok {
+        let part = payload::read_field(&data, c.at, c.end, Layout::Compact);
+        match part {
+            Some(s) => {
+                c.at = s.end;
+                return s;
+            }
+            None => {}
+        }
+    }
+    c.ok = false;
+    empty()
+}
+fn value(data: &[u8], c: &mut Cursor, width: usize) -> u64 {
+    let v = field(&data, &mut c);
+    if v.end - v.start == width {
+        match payload::read_word(&data, v.start, v.end, width) {
+            Some(w) => {
+                return w.value;
+            }
+            None => {}
+        }
+    }
+    c.ok = false;
+    0
+}
+fn bytes32(data: &[u8], c: &mut Cursor) -> [u8; 32] {
+    let piece = field(&data, &mut c);
+    let mut out = [0u8; 32];
+    if piece.end > data.len() || piece.end - piece.start != 32 {
+        c.ok = false;
+        return out;
+    }
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        out[i] = data[piece.start + i];
+        i += 1;
+    }
+    out
+}
+pub fn table(data: &[u8], span: Span) -> Option<Table> {
+    let n = match payload::read_count(&data, span.start, span.end, Layout::Compact) {
+        Some(w) => w,
+        None => {
+            return None;
+        }
+    };
+    if n.value > 65535
+        || n.value > (span.end - n.next) as u64
+        || (n.value == 0 && n.next != span.end) {
+        return None;
+    }
+    Some(Table { at: n.next, end: span.end, left: n.value as usize })
+}
+fn field_table(data: &[u8], c: &mut Cursor) -> Table {
+    let part = field(&data, &mut c);
+    match table(&data, part) {
+        Some(it) => it,
+        None => {
+            c.ok = false;
+            Table { at: 0, end: 0, left: 0 }
+        }
+    }
+}
+pub fn next(data: &[u8], it: &mut Table) -> Option<Span> {
+    if it.left == 0 {
+        return None;
+    }
+    let s = match payload::read_field(&data, it.at, it.end, Layout::Compact) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    if (it.left == 1) != (s.end == it.end) {
+        return None;
+    }
+    it.at = s.end;
+    it.left -= 1;
+    Some(s)
+}
+pub fn item(data: &[u8], it: Table, index: usize) -> Option<Span> {
+    if index >= it.left {
+        return None;
+    }
+    let mut walk = it;
+    let mut i = index;
+    while i > 0
+        decreases i
+    {
+        let skipped = next(&data, &mut walk);
+        if skipped == None {
+            return None;
+        }
+        i -= 1;
+    }
+    let result_span = next(&data, &mut walk);
+    result_span
+}
+pub fn query(data: &[u8], it: Table, index: usize) -> Option<Query> {
+    let s = match item(&data, it, index) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    let mut c = cursor(s);
+    let col = value(&data, &mut c, 4);
+    let rot = value(&data, &mut c, 4);
+    if !done(&c) {
+        return None;
+    }
+    Some(Query { column: col as usize, rotation: (rot as u32) as% i32 })
+}
+pub fn equality(data: &[u8], it: Table, index: usize) -> Option<EqualityColumn> {
+    let s = match item(&data, it, index) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    let mut c = cursor(s);
+    let kind = value(&data, &mut c, 4);
+    let col = value(&data, &mut c, 4);
+    if !done(&c) || kind > 2 {
+        return None;
+    }
+    Some(EqualityColumn { kind: kind as u8, index: col as usize })
+}
+pub fn selector(data: &[u8], it: Table, index: usize) -> Option<Selector> {
+    let s = match item(&data, it, index) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    let mut c = cursor(s);
+    let degree = value(&data, &mut c, 1);
+    let combo = value(&data, &mut c, 4);
+    let root = value(&data, &mut c, 1);
+    if !done(&c) {
+        return None;
+    }
+    Some(Selector { degree: degree as u8, combination: combo as usize, root: root as u8 })
+}
+pub fn instance_length(data: &[u8], it: Table, index: usize) -> Option<usize> {
+    let s = match item(&data, it, index) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    match payload::read_word(&data, s.start, s.end, 4) {
+        Some(w) => if w.next == s.end { Some(w.value as usize) } else { None },
+        None => None,
+    }
+}
+pub fn instance_type(data: &[u8], it: Table, index: usize) -> Option<u8> {
+    let s = match item(&data, it, index) {
+        Some(part) => part,
+        None => {
+            return None;
+        }
+    };
+    let tag = match payload::read_tag(&data, s.start, s.end, Layout::Compact) {
+        Some(w) => w,
+        None => {
+            return None;
+        }
+    };
+    if tag.value < 2 && tag.next == s.end {
+        return Some(tag.value as u8);
+    }
+    if tag.value != 2 {
+        return None;
+    }
+    let mut c = Cursor { at: tag.next, end: s.end, ok: true };
+    let bits = value(&data, &mut c, 1);
+    if !done(&c) || bits > 253 {
+        return None;
+    }
+    Some((2 + bits) as u8)
+}
+pub fn lookup(data: &[u8], span: Span) -> Option<Lookup> {
+    let mut c = cursor(span);
+    let inputs = field_table(&data, &mut c);
+    let tables = field_table(&data, &mut c);
+    if !done(&c) || inputs.left == 0 || inputs.left != tables.left {
+        return None;
+    }
+    Some(Lookup { inputs: inputs, tables: tables })
+}
+pub fn node(data: &[u8], span: Span) -> Option<Node> {
+    let tag = match payload::read_tag(&data, span.start, span.end, Layout::Compact) {
+        Some(w) => w,
+        None => {
+            return None;
+        }
+    };
+    if tag.value > 8 {
+        return None;
+    }
+    let mut c = Cursor { at: tag.next, end: span.end, ok: true };
+    let mut index: u64 = 0;
+    let mut row: u64 = 0;
+    let mut scalar = [0u8; 32];
+    if tag.value == 0 || tag.value == 7 {
+        scalar = bytes32(&data, &mut c);
+    } else if (tag.value >= 1 && tag.value <= 3) || tag.value == 8 {
+        index = value(&data, &mut c, 4);
+        if tag.value == 8 {
+            row = value(&data, &mut c, 4);
+        }
+    }
+    if !done(&c) {
+        return None;
+    }
+    Some(Node { kind: tag.value as u8, index: index as usize, row: row as usize, scalar: scalar })
+}
+
+// Only the running Rust relation owner's exact generated canonical definitions
+// are eligible. The selected pin covers the entire frame, including all gates,
+// equality columns, lookups, selector metadata and the Norito checksum.
+pub fn read(kind: u8, data: &[u8], start: usize, end: usize) -> Option<Descriptor> {
+    if start > end || end > data.len() || end - start < 40 || end - start > 16777216 || kind > 2 {
+        return None;
+    }
+    let mut header = [0u8; 40];
+    let mut i: usize = 0;
+    while i < 40
+        decreases 40 - i
+    {
+        header[i] = data[start + i];
+        i += 1;
+    }
+    let schema: [u8; 16] = [
+        176,
+        169,
+        31,
+        249,
+        190,
+        138,
+        133,
+        179,
+        134,
+        156,
+        89,
+        170,
+        145,
+        145,
+        70,
+        99,
+    ];
+    let h = match frame::inspect_header(&header, &schema) {
+        Some(x) => x,
+        None => {
+            return None;
+        }
+    };
+    if h.layout != Layout::Compact || h.size != end - start - 40 {
+        return None;
+    }
+    let expected = pinned(kind);
+    let domain: [u8; 16] = [80, 73, 80, 65, 45, 118, 50, 45, 67, 105, 114, 99, 68, 101, 115, 99];
+    let mut hash = blake2::start_personal(&domain);
+    let ok = blake2::update(&mut hash, &data, start, end);
+    let digest = blake2::finish(&hash);
+    if !ok || digest != expected {
+        return None;
+    }
+    let crc = frame::extend_crc_range(0, &data, start + 40, end);
+    if crc != Some(h.checksum) {
+        return None;
+    }
+    let mut c = Cursor { at: start + 40, end: end, ok: true };
+    let version = value(&data, &mut c, 2);
+    let curve = value(&data, &mut c, 4);
+    let base_modulus = bytes32(&data, &mut c);
+    let scalar_modulus = bytes32(&data, &mut c);
+    let params_digest = bytes32(&data, &mut c);
+    let k = value(&data, &mut c, 1);
+    let transcript = value(&data, &mut c, 4);
+    let mode = value(&data, &mut c, 4);
+    let suffix = value(&data, &mut c, 4);
+    let degree = value(&data, &mut c, 1);
+    let blinding = value(&data, &mut c, 2);
+    let chunk = value(&data, &mut c, 1);
+    let pieces = value(&data, &mut c, 1);
+    let lookup_kind = value(&data, &mut c, 4);
+    let fixed = value(&data, &mut c, 4);
+    let advice = value(&data, &mut c, 4);
+    let instances = field_table(&data, &mut c);
+    let fixed_queries = field_table(&data, &mut c);
+    let advice_queries = field_table(&data, &mut c);
+    let instance_queries = field_table(&data, &mut c);
+    let selector_record = field(&data, &mut c);
+    let mut sc = cursor(selector_record);
+    let compress = value(&data, &mut sc, 1);
+    let first_selector = value(&data, &mut sc, 4);
+    let selectors = field_table(&data, &mut sc);
+    let gates = field_table(&data, &mut c);
+    let permutation = field_table(&data, &mut c);
+    let lookups = field_table(&data, &mut c);
+    let types = field_table(&data, &mut c);
+    if !done(&c)
+        || !done(&sc)
+        || version != 1
+        || curve != 1
+        || transcript != 2
+        || mode != 1
+        || suffix != 1
+        || lookup_kind != 0
+        || compress > 1
+        || base_modulus == scalar_modulus
+        || instances.left != types.left {
+        return None;
+    }
+    Some(Descriptor {
+        seal: true,
+        kind: kind,
+        digest: digest,
+        params_digest: params_digest,
+        k: k as usize,
+        degree: degree as usize,
+        blinding: blinding as usize,
+        chunk: chunk as usize,
+        pieces: pieces as usize,
+        fixed: fixed as usize,
+        advice: advice as usize,
+        compress: compress == 1,
+        first_selector: first_selector as usize,
+        instances: instances,
+        types: types,
+        fixed_queries: fixed_queries,
+        advice_queries: advice_queries,
+        instance_queries: instance_queries,
+        selectors: selectors,
+        gates: gates,
+        permutation: permutation,
+        lookups: lookups,
+    })
+}
+
+fn pinned(kind: u8) -> [u8; 32] {
+    if kind == 0 {
+        [
+            78,
+            161,
+            155,
+            188,
+            8,
+            36,
+            220,
+            223,
+            171,
+            186,
+            77,
+            172,
+            245,
+            209,
+            241,
+            241,
+            119,
+            234,
+            183,
+            142,
+            96,
+            80,
+            164,
+            166,
+            245,
+            200,
+            255,
+            238,
+            228,
+            59,
+            83,
+            148,
+        ]
+    } else if kind == 1 {
+        [
+            224,
+            168,
+            240,
+            253,
+            81,
+            26,
+            58,
+            42,
+            96,
+            255,
+            145,
+            191,
+            177,
+            225,
+            59,
+            214,
+            179,
+            100,
+            137,
+            249,
+            229,
+            73,
+            55,
+            111,
+            52,
+            227,
+            111,
+            140,
+            99,
+            114,
+            248,
+            35,
+        ]
+    } else {
+        [
+            78,
+            161,
+            155,
+            188,
+            8,
+            36,
+            220,
+            223,
+            171,
+            186,
+            77,
+            172,
+            245,
+            209,
+            241,
+            241,
+            119,
+            234,
+            183,
+            142,
+            96,
+            80,
+            164,
+            166,
+            245,
+            200,
+            255,
+            238,
+            228,
+            59,
+            83,
+            148,
+        ]
+    }
+}
