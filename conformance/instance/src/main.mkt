@@ -1,0 +1,261 @@
+fn number(width: usize) -> Option<u64>
+    uses io
+{
+    let mut value = 0u64;
+    let mut j: usize = 0;
+    while j < width
+        decreases width - j
+    {
+        let digit = match read_byte() {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        value = value | ((digit as u64) << ((8 * j) as u32));
+        j += 1;
+    }
+    Some(value)
+}
+
+fn fill(out: &mut [u8], n: usize) -> bool
+    uses io
+{
+    if n > out.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < n
+        decreases n - i
+    {
+        out[i] = match read_byte() {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        i += 1;
+    }
+    true
+}
+
+fn verdict(ok: bool)
+    uses io
+{
+    if ok {
+        print_str("1");
+    } else {
+        print_str("0");
+    }
+    println();
+}
+
+fn emit(word: Option<[u8; 32]>)
+    uses io
+{
+    let value = match word {
+        Some(v) => v,
+        None => {
+            print_str("x");
+            println();
+            return;
+        }
+    };
+    let mut j: usize = 0;
+    while j < 32
+        decreases 32 - j
+    {
+        print_uint(value[j] as u64);
+        print_str(",");
+        j += 1;
+    }
+    println();
+}
+
+fn pallas_eval(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x_raw: &[u8; 32],
+    xn_raw: &[u8; 32],
+    k: u32,
+) -> Option<[u8; 32]> {
+    let x = match pasta_field::fq_from_repr(&x_raw) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let xn = match pasta_field::fq_from_repr(&xn_raw) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    match instance_column::pallas_evaluate(&values, used, rotation, x, xn, k) {
+        Some(v) => Some(pasta_field::fq_to_repr(v)),
+        None => None,
+    }
+}
+
+fn vesta_eval(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x_raw: &[u8; 32],
+    xn_raw: &[u8; 32],
+    k: u32,
+) -> Option<[u8; 32]> {
+    let x = match pasta_field::fp_from_repr(&x_raw) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let xn = match pasta_field::fp_from_repr(&xn_raw) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    match instance_column::vesta_evaluate(&values, used, rotation, x, xn, k) {
+        Some(v) => Some(pasta_field::fp_to_repr(v)),
+        None => None,
+    }
+}
+
+fn column(curve: u8, op: u8, storage: &mut [u8], stored: usize, used: usize) -> bool
+    uses io
+{
+    let ready = fill(&mut storage, stored);
+    if !ready {
+        return false;
+    }
+    if op == 2 {
+        let kind = match number(8) {
+            Some(v) => v,
+            None => {
+                return false;
+            }
+        };
+        let rows = match number(4) {
+            Some(v) => v as u32,
+            None => {
+                return false;
+            }
+        };
+        let ok = if curve == 0 {
+            instance_column::pallas_admit(kind, &storage, used, rows)
+        } else {
+            instance_column::vesta_admit(kind, &storage, used, rows)
+        };
+        verdict(ok);
+        return true;
+    }
+    let k = match number(4) {
+        Some(v) => v as u32,
+        None => {
+            return false;
+        }
+    };
+    let rot = match number(4) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    let signed = if rot > 2147483647 { ((rot as i64) - 4294967296i64) as i32 } else { rot as i32 };
+    let mut x_raw = [0u8; 32];
+    let mut xn_raw = [0u8; 32];
+    let read_x = fill(&mut x_raw, 32);
+    let read_xn = fill(&mut xn_raw, 32);
+    if !read_x || !read_xn {
+        return false;
+    }
+    let ans = if curve == 0 {
+        pallas_eval(&storage, used, signed, &x_raw, &xn_raw, k)
+    } else {
+        vesta_eval(&storage, used, signed, &x_raw, &xn_raw, k)
+    };
+    emit(ans);
+    true
+}
+
+fn main() -> u8
+    uses io
+{
+    let mut remaining: usize = 65536;
+    while remaining > 0
+        decreases remaining
+    {
+        let curve = match read_byte() {
+            Some(v) => v,
+            None => {
+                return 0;
+            }
+        };
+        let op = match read_byte() {
+            Some(v) => v,
+            None => {
+                return 1;
+            }
+        };
+        if curve > 1 || op > 2 {
+            return 1;
+        }
+        if op == 0 {
+            let kind = match number(8) {
+                Some(v) => v,
+                None => {
+                    return 1;
+                }
+            };
+            let mut word = [0u8; 32];
+            let ready = fill(&mut word, 32);
+            if !ready {
+                return 1;
+            }
+            let ok = if curve == 0 {
+                instance_column::pallas_contains(kind, &word)
+            } else {
+                instance_column::vesta_contains(kind, &word)
+            };
+            verdict(ok);
+        } else {
+            let class = match number(1) {
+                Some(v) => v,
+                None => {
+                    return 1;
+                }
+            };
+            let used = match number(2) {
+                Some(v) => v as usize,
+                None => {
+                    return 1;
+                }
+            };
+            let stored = match number(2) {
+                Some(v) => v as usize,
+                None => {
+                    return 1;
+                }
+            };
+            let mut ok = false;
+            if class == 0 {
+                let mut storage = [0u8; 512];
+                ok = column(curve, op, &mut storage, stored, used);
+            } else if class == 1 {
+                let mut storage = [0u8; 17];
+                ok = column(curve, op, &mut storage, stored, used);
+            } else if class == 2 {
+                let mut storage = [0u8; 0];
+                ok = column(curve, op, &mut storage, stored, used);
+            }
+            if !ok {
+                return 1;
+            }
+        }
+        remaining -= 1;
+    }
+    1
+}

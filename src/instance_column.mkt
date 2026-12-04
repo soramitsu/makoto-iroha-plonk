@@ -1,0 +1,320 @@
+// Transcript type codes 2 through 255 represent bit widths 0 through 253.
+fn fits_bits(bytes: &[u8; 32], width: usize) -> bool
+    requires width <= 253
+{
+    let whole = width / 8;
+    let shift = (width % 8) as u32;
+    if ((bytes[whole] as u32) >> shift) != 0 {
+        return false;
+    }
+    let mut j = whole + 1;
+    while j < 32
+        decreases 32 - j
+    {
+        if bytes[j] != 0 {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+fn word_at(bytes: &[u8], offset: usize) -> [u8; 32]
+    requires offset <= bytes.len() && bytes.len() - offset >= 32
+{
+    let mut word = [0u8; 32];
+    let mut j: usize = 0;
+    while j < 32
+        decreases 32 - j
+    {
+        word[j] = bytes[offset + j];
+        j += 1;
+    }
+    word
+}
+// Every Pasta domain size divides 2^32. Adding it before subtracting the
+// signed rotation produces j=0's nonnegative index, including for i32::MIN.
+fn first_index(n: u64, rotation: i32) -> u64
+    requires n > 0
+{
+    ((4294967296i64 - (rotation as i64)) as u64) % n
+}
+
+pub fn pallas_contains(kind: u64, word: &[u8; 32]) -> bool {
+    if kind > 255 {
+        return false;
+    }
+    let decoded = pasta_field::fq_from_repr(&word);
+    if decoded == None {
+        return false;
+    }
+    if kind == 0 {
+        return true;
+    }
+    if kind == 1 {
+        // Both curves use the smaller Pasta modulus p for Bounded.
+        let bounded = pasta_field::fp_from_repr(&word);
+        return bounded != None;
+    }
+    fits_bits(&word, (kind - 2) as usize)
+}
+pub fn pallas_admit(kind: u64, values: &[u8], used: usize, rows: u32) -> bool {
+    if kind > 255 || used > values.len() || used % 32 != 0 || used / 32 != rows as usize {
+        return false;
+    }
+    let mut offset: usize = 0;
+    while offset < used
+        decreases used - offset
+    {
+        let word = word_at(&values, offset);
+        if !pallas_contains(kind, &word) {
+            return false;
+        }
+        offset += 32;
+    }
+    true
+}
+fn pallas_power(base: Fq, exponent: u64) -> Fq {
+    let mut acc = pasta_field::fq_one();
+    let mut factor = base;
+    let mut e = exponent;
+    while e > 0
+        decreases e
+    {
+        if (e & 1) != 0 {
+            acc = pasta_field::fq_mul(acc, factor);
+        }
+        e = e / 2;
+        if e != 0 {
+            factor = pasta_field::fq_square(factor);
+        }
+    }
+    acc
+}
+pub fn pallas_evaluate(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x: Fq,
+    xn: Fq,
+    k: u32,
+) -> Option<Fq> {
+    if k > 32 || used > values.len() || used % 32 != 0 {
+        return None;
+    }
+    let zero = pasta_field::fq_zero();
+    if used == 0 {
+        return Some(zero);
+    }
+    let one = pasta_field::fq_one();
+    let n = 1u64 << k;
+    let mut omega = pasta_field::fq_root_of_unity();
+    let mut j = k;
+    while j < 32
+        decreases 32 - j
+    {
+        omega = pasta_field::fq_square(omega);
+        j += 1;
+    }
+    let mut at = pallas_power(omega, first_index(n, rotation));
+    let mut numerator = zero;
+    let mut denominator = one;
+    let mut offset: usize = 0;
+    while offset < used
+        decreases used - offset
+    {
+        let word = word_at(&values, offset);
+        let value = match pasta_field::fq_from_repr(&word) {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        let gap = pasta_field::fq_sub(x, at);
+        if pasta_field::fq_is_zero(gap) {
+            return None;
+        }
+        // Add value * at / gap to numerator/denominator. Keeping the product
+        // in field form makes the final inversion independent of the row count.
+        let scaled = pasta_field::fq_mul(value, pasta_field::fq_mul(at, denominator));
+        numerator = pasta_field::fq_add(pasta_field::fq_mul(numerator, gap), scaled);
+        denominator = pasta_field::fq_mul(denominator, gap);
+        at = pasta_field::fq_mul(at, omega);
+        offset += 32;
+    }
+    let factor = pasta_field::fq_mul(denominator, pasta_field::fq_from_u64(n));
+    let inverse = match pasta_field::fq_invert(factor) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let common = pasta_field::fq_mul(pasta_field::fq_sub(xn, one), inverse);
+    Some(pasta_field::fq_mul(numerator, common))
+}
+#[test]
+fn pallas_empty_and_zero_denominator() {
+    let one = pasta_field::fq_one();
+    let zero = pasta_field::fq_zero();
+    let values = [0u8; 32];
+    let empty = pallas_evaluate(&values, 0, 0, one, one, 32);
+    let touched = pallas_evaluate(&values, 32, 0, one, one, 0);
+    let untouched = pallas_evaluate(&values, 32, 1, one, one, 1);
+    let too_large = pallas_evaluate(&values, 0, 0, one, one, 33);
+    assert empty == Some(zero);
+    assert touched == None;
+    assert untouched == Some(zero);
+    assert too_large == None;
+}
+#[test]
+fn pallas_typed_column() {
+    let mut values = [0u8; 32];
+    values[0] = 128;
+    let bits7 = pallas_contains(9, &values);
+    let bits8 = pallas_admit(10, &values, 32, 1);
+    let wrong_rows = pallas_admit(10, &values, 32, 0);
+    let partial_word = pallas_admit(10, &values, 31, 1);
+    let bad_empty_type = pallas_admit(256, &values, 0, 0);
+    assert !bits7;
+    assert bits8;
+    assert !wrong_rows;
+    assert !partial_word;
+    assert !bad_empty_type;
+}
+
+pub fn vesta_contains(kind: u64, word: &[u8; 32]) -> bool {
+    if kind > 255 {
+        return false;
+    }
+    let decoded = pasta_field::fp_from_repr(&word);
+    if decoded == None {
+        return false;
+    }
+    // Every canonical Vesta scalar is below p.
+    if kind <= 1 {
+        return true;
+    }
+    fits_bits(&word, (kind - 2) as usize)
+}
+pub fn vesta_admit(kind: u64, values: &[u8], used: usize, rows: u32) -> bool {
+    if kind > 255 || used > values.len() || used % 32 != 0 || used / 32 != rows as usize {
+        return false;
+    }
+    let mut offset: usize = 0;
+    while offset < used
+        decreases used - offset
+    {
+        let word = word_at(&values, offset);
+        if !vesta_contains(kind, &word) {
+            return false;
+        }
+        offset += 32;
+    }
+    true
+}
+fn vesta_power(base: Fp, exponent: u64) -> Fp {
+    let mut acc = pasta_field::fp_one();
+    let mut factor = base;
+    let mut e = exponent;
+    while e > 0
+        decreases e
+    {
+        if (e & 1) != 0 {
+            acc = pasta_field::fp_mul(acc, factor);
+        }
+        e = e / 2;
+        if e != 0 {
+            factor = pasta_field::fp_square(factor);
+        }
+    }
+    acc
+}
+pub fn vesta_evaluate(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x: Fp,
+    xn: Fp,
+    k: u32,
+) -> Option<Fp> {
+    if k > 32 || used > values.len() || used % 32 != 0 {
+        return None;
+    }
+    let zero = pasta_field::fp_zero();
+    if used == 0 {
+        return Some(zero);
+    }
+    let one = pasta_field::fp_one();
+    let n = 1u64 << k;
+    let mut omega = pasta_field::fp_root_of_unity();
+    let mut j = k;
+    while j < 32
+        decreases 32 - j
+    {
+        omega = pasta_field::fp_square(omega);
+        j += 1;
+    }
+    let mut at = vesta_power(omega, first_index(n, rotation));
+    let mut numerator = zero;
+    let mut denominator = one;
+    let mut offset: usize = 0;
+    while offset < used
+        decreases used - offset
+    {
+        let word = word_at(&values, offset);
+        let value = match pasta_field::fp_from_repr(&word) {
+            Some(v) => v,
+            None => {
+                return None;
+            }
+        };
+        let gap = pasta_field::fp_sub(x, at);
+        if pasta_field::fp_is_zero(gap) {
+            return None;
+        }
+        // Add value * at / gap to numerator/denominator. Keeping the product
+        // in field form makes the final inversion independent of the row count.
+        let scaled = pasta_field::fp_mul(value, pasta_field::fp_mul(at, denominator));
+        numerator = pasta_field::fp_add(pasta_field::fp_mul(numerator, gap), scaled);
+        denominator = pasta_field::fp_mul(denominator, gap);
+        at = pasta_field::fp_mul(at, omega);
+        offset += 32;
+    }
+    let factor = pasta_field::fp_mul(denominator, pasta_field::fp_from_u64(n));
+    let inverse = match pasta_field::fp_invert(factor) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let common = pasta_field::fp_mul(pasta_field::fp_sub(xn, one), inverse);
+    Some(pasta_field::fp_mul(numerator, common))
+}
+#[test]
+fn vesta_empty_and_zero_denominator() {
+    let one = pasta_field::fp_one();
+    let zero = pasta_field::fp_zero();
+    let values = [0u8; 32];
+    let empty = vesta_evaluate(&values, 0, 0, one, one, 32);
+    let touched = vesta_evaluate(&values, 32, 0, one, one, 0);
+    let untouched = vesta_evaluate(&values, 32, 1, one, one, 1);
+    let too_large = vesta_evaluate(&values, 0, 0, one, one, 33);
+    assert empty == Some(zero);
+    assert touched == None;
+    assert untouched == Some(zero);
+    assert too_large == None;
+}
+#[test]
+fn vesta_typed_column() {
+    let mut values = [0u8; 32];
+    values[0] = 128;
+    let bits7 = vesta_contains(9, &values);
+    let bits8 = vesta_admit(10, &values, 32, 1);
+    let wrong_rows = vesta_admit(10, &values, 32, 0);
+    let partial_word = vesta_admit(10, &values, 31, 1);
+    let bad_empty_type = vesta_admit(256, &values, 0, 0);
+    assert !bits7;
+    assert bits8;
+    assert !wrong_rows;
+    assert !partial_word;
+    assert !bad_empty_type;
+}

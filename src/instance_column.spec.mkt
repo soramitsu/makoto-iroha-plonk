@@ -1,0 +1,40 @@
+use pasta_field::Fq;
+use pasta_field::Fp;
+
+/// Check one canonical Pallas proof scalar against its descriptor type code.
+/// Field = 0, Bounded = 1 and Bits(b) = 2+b for 0 <= b <= 253.
+pub fn pallas_contains(kind: u64, word: &[u8; 32]) -> bool;
+/// Check the declared row count and type for every occupied 32-byte scalar word.
+pub fn pallas_admit(kind: u64, values: &[u8], used: usize, rows: u32) -> bool;
+/// Evaluate a zero-padded Direct instance column at the signed rotation of x.
+/// The caller supplies xn = x^(2^k) from the same evaluation challenge.
+/// Field-domain degrees 0 through 32 are supported. A vanishing denominator
+/// at any queried row fails, including at a zero-valued row. For an empty
+/// column the answer is zero, also when x is inside the subgroup.
+pub fn pallas_evaluate(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x: Fq,
+    xn: Fq,
+    k: u32,
+) -> Option<Fq>;
+
+/// Check one canonical Vesta proof scalar against its descriptor type code.
+/// Field = 0, Bounded = 1 and Bits(b) = 2+b for 0 <= b <= 253.
+pub fn vesta_contains(kind: u64, word: &[u8; 32]) -> bool;
+/// Check the declared row count and type for every occupied 32-byte scalar word.
+pub fn vesta_admit(kind: u64, values: &[u8], used: usize, rows: u32) -> bool;
+/// Evaluate a zero-padded Direct instance column at the signed rotation of x.
+/// The caller supplies xn = x^(2^k) from the same evaluation challenge.
+/// Field-domain degrees 0 through 32 are supported. A vanishing denominator
+/// at any queried row fails, including at a zero-valued row. For an empty
+/// column the answer is zero, also when x is inside the subgroup.
+pub fn vesta_evaluate(
+    values: &[u8],
+    used: usize,
+    rotation: i32,
+    x: Fp,
+    xn: Fp,
+    k: u32,
+) -> Option<Fp>;
