@@ -100,3 +100,263 @@ fn digest_and_scalar_domains() {
     let expected = pasta_field::fq_from_u64(25);
     assert w == expected;
 }
+
+// An incomplete word preserves the byte position. A full malformed word is consumed
+// before canonical decoding, as it is in the corresponding Rust proof reader.
+fn next_word(input: &[u8], at: usize, size: usize) -> Option<[u8; 32]> {
+    if size > input.len() || at > size || size - at < 32 {
+        return None;
+    }
+    let mut word = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        word[i] = input[at + i];
+        i += 1;
+    }
+    Some(word)
+}
+fn domain_word(domain: &[u8; 8]) -> u64 {
+    let mut word = 0u64;
+    let mut i: usize = 0;
+    while i < 8
+        decreases 8 - i
+    {
+        word |= (domain[i] as u64) <<% ((i * 8) as u32);
+        i += 1;
+    }
+    word
+}
+
+pub fn pallas_start(domain: &[u8; 8], size: usize) -> PallasReader {
+    let mut sponge = pasta_poseidon::fp_new();
+    pasta_poseidon::fp_absorb(&mut sponge, pasta_field::fp_from_u64(domain_word(&domain)));
+    PallasReader { sponge: sponge, offset: 0, size: size }
+}
+
+pub fn pallas_position(r: &PallasReader) -> usize {
+    r.offset
+}
+
+pub fn pallas_base(r: &mut PallasReader, value: Fp) {
+    pasta_poseidon::fp_absorb(&mut r.sponge, value);
+}
+
+pub fn pallas_scalar(r: &mut PallasReader, value: Fq) {
+    let pair = pallas_scalar_elements(value);
+    pallas_base(&mut r, pair.low);
+    pallas_base(&mut r, pair.high);
+}
+
+pub fn pallas_point(r: &mut PallasReader, p: pallas::Point) -> bool {
+    let xy = match pallas::coordinates(p) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    pallas_base(&mut r, xy.x);
+    pallas_base(&mut r, xy.y);
+    true
+}
+
+pub fn pallas_squeeze(r: &mut PallasReader) -> Fq {
+    let raw = pasta_poseidon::fp_squeeze(&mut r.sponge);
+    pallas_challenge(raw)
+}
+
+pub fn pallas_prelude(r: &mut PallasReader, binding: Fp, lengths: &[u32], type_codes: &[u8]) {
+    pallas_base(&mut r, binding);
+    pallas_base(&mut r, pasta_field::fp_from_u64(8391171929606744432u64));
+    pallas_base(&mut r, pasta_field::fp_from_u64(lengths.len() as u64));
+    let mut i: usize = 0;
+    while i < lengths.len()
+        decreases lengths.len() - i
+    {
+        pallas_base(&mut r, pasta_field::fp_from_u64(lengths[i] as u64));
+        i += 1;
+    }
+    i = 0;
+    while i < type_codes.len()
+        decreases type_codes.len() - i
+    {
+        pallas_base(&mut r, pasta_field::fp_from_u64(type_codes[i] as u64));
+        i += 1;
+    }
+}
+
+pub fn pallas_read_point(r: &mut PallasReader, input: &[u8]) -> Option<pallas::Point> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    let p = match pallas::decode_commitment(&word) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let ok = pallas_point(&mut r, p);
+    if ok { Some(p) } else { None }
+}
+
+pub fn pallas_read_scalar(r: &mut PallasReader, input: &[u8]) -> Option<Fq> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    let v = match pasta_field::fq_from_repr(&word) {
+        Some(x) => x,
+        None => {
+            return None;
+        }
+    };
+    pallas_scalar(&mut r, v);
+    Some(v)
+}
+
+pub fn pallas_read_generator(r: &mut PallasReader, input: &[u8]) -> Option<pallas::Point> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    pallas::decode(&word)
+}
+
+pub fn vesta_start(domain: &[u8; 8], size: usize) -> VestaReader {
+    let mut sponge = pasta_poseidon::fq_new();
+    pasta_poseidon::fq_absorb(&mut sponge, pasta_field::fq_from_u64(domain_word(&domain)));
+    VestaReader { sponge: sponge, offset: 0, size: size }
+}
+
+pub fn vesta_position(r: &VestaReader) -> usize {
+    r.offset
+}
+
+pub fn vesta_base(r: &mut VestaReader, value: Fq) {
+    pasta_poseidon::fq_absorb(&mut r.sponge, value);
+}
+
+pub fn vesta_scalar(r: &mut VestaReader, value: Fp) {
+    vesta_base(&mut r, vesta_scalar_element(value));
+}
+
+pub fn vesta_point(r: &mut VestaReader, p: vesta::Point) -> bool {
+    let xy = match vesta::coordinates(p) {
+        Some(v) => v,
+        None => {
+            return false;
+        }
+    };
+    vesta_base(&mut r, xy.x);
+    vesta_base(&mut r, xy.y);
+    true
+}
+
+pub fn vesta_squeeze(r: &mut VestaReader) -> Fp {
+    let raw = pasta_poseidon::fq_squeeze(&mut r.sponge);
+    vesta_challenge(raw)
+}
+
+pub fn vesta_prelude(r: &mut VestaReader, binding: Fq, lengths: &[u32], type_codes: &[u8]) {
+    vesta_base(&mut r, binding);
+    vesta_base(&mut r, pasta_field::fq_from_u64(8391171929606744432u64));
+    vesta_base(&mut r, pasta_field::fq_from_u64(lengths.len() as u64));
+    let mut i: usize = 0;
+    while i < lengths.len()
+        decreases lengths.len() - i
+    {
+        vesta_base(&mut r, pasta_field::fq_from_u64(lengths[i] as u64));
+        i += 1;
+    }
+    i = 0;
+    while i < type_codes.len()
+        decreases type_codes.len() - i
+    {
+        vesta_base(&mut r, pasta_field::fq_from_u64(type_codes[i] as u64));
+        i += 1;
+    }
+}
+
+pub fn vesta_read_point(r: &mut VestaReader, input: &[u8]) -> Option<vesta::Point> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    let p = match vesta::decode_commitment(&word) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    let ok = vesta_point(&mut r, p);
+    if ok { Some(p) } else { None }
+}
+
+pub fn vesta_read_scalar(r: &mut VestaReader, input: &[u8]) -> Option<Fp> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    let v = match pasta_field::fp_from_repr(&word) {
+        Some(x) => x,
+        None => {
+            return None;
+        }
+    };
+    vesta_scalar(&mut r, v);
+    Some(v)
+}
+
+pub fn vesta_read_generator(r: &mut VestaReader, input: &[u8]) -> Option<vesta::Point> {
+    let word = match next_word(&input, r.offset, r.size) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    r.offset += 32;
+    vesta::decode(&word)
+}
+
+#[test]
+fn truncated_and_identity_inputs_have_distinct_offsets() {
+    let domain: [u8; 8] = [112, 105, 112, 97, 45, 114, 98, 49];
+    let mut reader = pallas_start(&domain, 32);
+    let short = [0u8; 31];
+    let full = [0u8; 32];
+    let incomplete = pallas_read_point(&mut reader, &short);
+    let after_short = pallas_position(&reader);
+    let identity = pallas_read_point(&mut reader, &full);
+    let after_identity = pallas_position(&reader);
+    let mut v = vesta_start(&domain, 32);
+    let generator = vesta_read_generator(&mut v, &full);
+    let end = vesta_position(&v);
+    assert incomplete == None && after_short == 0;
+    assert identity == None && after_identity == 32;
+    assert generator != None && end == 32;
+}
+
+pub fn pallas_finished(r: &PallasReader) -> bool {
+    r.offset == r.size
+}
+
+pub fn vesta_finished(r: &VestaReader) -> bool {
+    r.offset == r.size
+}

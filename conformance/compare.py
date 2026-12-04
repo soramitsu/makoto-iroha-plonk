@@ -10,7 +10,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def build_oracle(artifact, destination):
+def build_oracle(artifact, destination, source=HERE / "reference.rs"):
     deps = artifact.parent
     fingerprints = deps.parent / ".fingerprint"
     build = artifact.stem.removeprefix("lib")
@@ -24,7 +24,7 @@ def build_oracle(artifact, destination):
                         if path.read_text().strip() == stamp.to_bytes(8, "little").hex()
                         and (deps / f"lib{path.parent.name}.rlib").is_file())
         command.extend(["--extern", f"{name}={deps / ('lib' + selected.parent.name + '.rlib')}"])
-    subprocess.run([*command, HERE / "reference.rs", "-o", destination], check=True)
+    subprocess.run([*command, source, "-o", destination], check=True)
 
 
 def vectors():

@@ -42,3 +42,85 @@ pub struct ScalarPair {
 pub fn pallas_scalar_elements(scalar: Fq) -> ScalarPair;
 /// Embed the canonical Vesta scalar as one full-width base element.
 pub fn vesta_scalar_element(scalar: Fp) -> Fq;
+
+/// Persistent proof transcript and its byte offset. Supply the same proof slice on each read.
+#[derive(Copy)]
+pub struct PallasReader {
+    sponge: pasta_poseidon::FpSponge,
+    offset: usize,
+    size: usize,
+}
+
+/// Initialize with the eight-byte domain selected by the protocol.
+pub fn pallas_start(domain: &[u8; 8], size: usize) -> PallasReader;
+
+/// Current offset into the original proof.
+pub fn pallas_position(r: &PallasReader) -> usize;
+
+/// Absorb a public base-field input.
+pub fn pallas_base(r: &mut PallasReader, value: Fp);
+
+/// Absorb a canonical scalar using its injective base-field encoding.
+pub fn pallas_scalar(r: &mut PallasReader, value: Fq);
+
+/// Absorb both affine coordinates. Reject the identity before updating the sponge.
+pub fn pallas_point(r: &mut PallasReader, p: pallas::Point) -> bool;
+
+/// Squeeze the current sponge and convert its full value into the proof scalar.
+pub fn pallas_squeeze(r: &mut PallasReader) -> Fq;
+
+/// Absorb a descriptor binding, instance frame tag, column count, ordered lengths, and descriptor type codes (0 field, 1 bounded, 2+b for b-bit integers).
+pub fn pallas_prelude(r: &mut PallasReader, binding: Fp, lengths: &[u32], type_codes: &[u8]);
+
+/// Read and absorb a canonical nonidentity commitment.
+pub fn pallas_read_point(r: &mut PallasReader, input: &[u8]) -> Option<pallas::Point>;
+
+/// Read and absorb a canonical scalar.
+pub fn pallas_read_scalar(r: &mut PallasReader, input: &[u8]) -> Option<Fq>;
+
+/// Read the full-group terminal generator claim without absorbing it.
+pub fn pallas_read_generator(r: &mut PallasReader, input: &[u8]) -> Option<pallas::Point>;
+
+/// Persistent proof transcript and its byte offset. Supply the same proof slice on each read.
+#[derive(Copy)]
+pub struct VestaReader {
+    sponge: pasta_poseidon::FqSponge,
+    offset: usize,
+    size: usize,
+}
+
+/// Initialize with the eight-byte domain selected by the protocol.
+pub fn vesta_start(domain: &[u8; 8], size: usize) -> VestaReader;
+
+/// Current offset into the original proof.
+pub fn vesta_position(r: &VestaReader) -> usize;
+
+/// Absorb a public base-field input.
+pub fn vesta_base(r: &mut VestaReader, value: Fq);
+
+/// Absorb a canonical scalar using its injective base-field encoding.
+pub fn vesta_scalar(r: &mut VestaReader, value: Fp);
+
+/// Absorb both affine coordinates. Reject the identity before updating the sponge.
+pub fn vesta_point(r: &mut VestaReader, p: vesta::Point) -> bool;
+
+/// Squeeze the current sponge and convert its full value into the proof scalar.
+pub fn vesta_squeeze(r: &mut VestaReader) -> Fp;
+
+/// Absorb a descriptor binding, instance frame tag, column count, ordered lengths, and descriptor type codes (0 field, 1 bounded, 2+b for b-bit integers).
+pub fn vesta_prelude(r: &mut VestaReader, binding: Fq, lengths: &[u32], type_codes: &[u8]);
+
+/// Read and absorb a canonical nonidentity commitment.
+pub fn vesta_read_point(r: &mut VestaReader, input: &[u8]) -> Option<vesta::Point>;
+
+/// Read and absorb a canonical scalar.
+pub fn vesta_read_scalar(r: &mut VestaReader, input: &[u8]) -> Option<Fp>;
+
+/// Read the full-group terminal generator claim without absorbing it.
+pub fn vesta_read_generator(r: &mut VestaReader, input: &[u8]) -> Option<vesta::Point>;
+
+/// Test that the reader consumed exactly the original byte count.
+pub fn pallas_finished(r: &PallasReader) -> bool;
+
+/// Test that the reader consumed exactly the original byte count.
+pub fn vesta_finished(r: &VestaReader) -> bool;

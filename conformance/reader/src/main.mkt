@@ -1,0 +1,227 @@
+fn pallas_run(domain: &[u8; 8], ops: &[u8], count: usize, input: &[u8], used: usize) -> u8
+    uses io
+{
+    let mut r = pipa_transcript::pallas_start(&domain, used);
+    let mut i: usize = 0;
+    while i < count
+        decreases count - i
+    {
+        let op = ops[i];
+        let mut ok = true;
+        let mut bucket = [0u8; 32];
+        if op == 0 {
+            let raw = pipa_transcript::pallas_squeeze(&mut r);
+            bucket = pasta_field::fq_to_repr(raw);
+        } else if op == 1 {
+            let item = pipa_transcript::pallas_read_point(&mut r, &input);
+            match item {
+                Some(p) => {
+                    bucket = pallas::encode(p);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 2 {
+            let item = pipa_transcript::pallas_read_scalar(&mut r, &input);
+            match item {
+                Some(v) => {
+                    bucket = pasta_field::fq_to_repr(v);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 3 {
+            let item = pipa_transcript::pallas_read_generator(&mut r, &input);
+            match item {
+                Some(p) => {
+                    bucket = pallas::encode(p);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 4 {
+            let lengths: [u32; 3] = [0, 7, 4294967295];
+            let types: [u8; 4] = [0, 1, 2, 255];
+            let v = pasta_field::fp_from_u64(93);
+            pipa_transcript::pallas_prelude(&mut r, v, &lengths, &types);
+        } else if op == 5 {
+            let v = pasta_field::fq_from_u64(317);
+            pipa_transcript::pallas_scalar(&mut r, v);
+        } else if op == 6 {
+            ok = pipa_transcript::pallas_point(&mut r, pallas::generator());
+        } else if op == 7 {
+            ok = pipa_transcript::pallas_point(&mut r, pallas::identity());
+        } else if op == 8 {
+            ok = pipa_transcript::pallas_finished(&r);
+        } else {
+            return 1;
+        }
+        print_uint(if ok { 1u64 } else { 0u64 });
+        print_str(",");
+        print_uint(pipa_transcript::pallas_position(&r) as u64);
+        print_str(",");
+        let mut j: usize = 0;
+        while j < 32
+            decreases 32 - j
+        {
+            print_uint(bucket[j] as u64);
+            print_str(",");
+            j += 1;
+        }
+        println();
+        i += 1;
+    }
+    0
+}
+
+fn vesta_run(domain: &[u8; 8], ops: &[u8], count: usize, input: &[u8], used: usize) -> u8
+    uses io
+{
+    let mut r = pipa_transcript::vesta_start(&domain, used);
+    let mut i: usize = 0;
+    while i < count
+        decreases count - i
+    {
+        let op = ops[i];
+        let mut ok = true;
+        let mut bucket = [0u8; 32];
+        if op == 0 {
+            let raw = pipa_transcript::vesta_squeeze(&mut r);
+            bucket = pasta_field::fp_to_repr(raw);
+        } else if op == 1 {
+            let item = pipa_transcript::vesta_read_point(&mut r, &input);
+            match item {
+                Some(p) => {
+                    bucket = vesta::encode(p);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 2 {
+            let item = pipa_transcript::vesta_read_scalar(&mut r, &input);
+            match item {
+                Some(v) => {
+                    bucket = pasta_field::fp_to_repr(v);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 3 {
+            let item = pipa_transcript::vesta_read_generator(&mut r, &input);
+            match item {
+                Some(p) => {
+                    bucket = vesta::encode(p);
+                },
+                None => {
+                    ok = false;
+                }
+            }
+        } else if op == 4 {
+            let lengths: [u32; 3] = [0, 7, 4294967295];
+            let types: [u8; 4] = [0, 1, 2, 255];
+            let v = pasta_field::fq_from_u64(93);
+            pipa_transcript::vesta_prelude(&mut r, v, &lengths, &types);
+        } else if op == 5 {
+            let v = pasta_field::fp_from_u64(317);
+            pipa_transcript::vesta_scalar(&mut r, v);
+        } else if op == 6 {
+            ok = pipa_transcript::vesta_point(&mut r, vesta::generator());
+        } else if op == 7 {
+            ok = pipa_transcript::vesta_point(&mut r, vesta::identity());
+        } else if op == 8 {
+            ok = pipa_transcript::vesta_finished(&r);
+        } else {
+            return 1;
+        }
+        print_uint(if ok { 1u64 } else { 0u64 });
+        print_str(",");
+        print_uint(pipa_transcript::vesta_position(&r) as u64);
+        print_str(",");
+        let mut j: usize = 0;
+        while j < 32
+            decreases 32 - j
+        {
+            print_uint(bucket[j] as u64);
+            print_str(",");
+            j += 1;
+        }
+        println();
+        i += 1;
+    }
+    0
+}
+
+fn main() -> u8
+    uses io
+{
+    let lane = match read_byte() {
+        Some(x) => x,
+        None => {
+            return 1;
+        }
+    };
+    let count = match read_byte() {
+        Some(x) => x as usize,
+        None => {
+            return 1;
+        }
+    };
+    let used = match read_byte() {
+        Some(x) => x as usize,
+        None => {
+            return 1;
+        }
+    };
+    let mut domain = [0u8; 8];
+    let mut ops = [0u8; 32];
+    let mut input = [0u8; 160];
+    if count > 32 || used > 160 || lane > 1 {
+        return 1;
+    }
+    let mut i: usize = 0;
+    while i < 8
+        decreases 8 - i
+    {
+        domain[i] = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        i += 1;
+    }
+    i = 0;
+    while i < count
+        decreases count - i
+    {
+        ops[i] = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        i += 1;
+    }
+    i = 0;
+    while i < used
+        decreases used - i
+    {
+        input[i] = match read_byte() {
+            Some(x) => x,
+            None => {
+                return 1;
+            }
+        };
+        i += 1;
+    }
+    if lane == 0 {
+        pallas_run(&domain, &ops, count, &input, used)
+    } else {
+        vesta_run(&domain, &ops, count, &input, used)
+    }
+}
