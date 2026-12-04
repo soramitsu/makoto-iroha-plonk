@@ -1,0 +1,44 @@
+use pasta_field::Fq;
+use pasta_field::Fp;
+
+/// One coefficient of init * product(1 + u_j X^(2^(k-1-j))). Round zero takes
+/// the most significant index bit. The first k canonical 32-byte little-endian challenge words are consumed.
+pub fn pallas_coefficient(rounds: &[u8], k: usize, index: usize, init: Fq) -> Option<Fq>;
+/// Evaluate the IPA folding polynomial at x for the first k ordered challenges.
+pub fn pallas_evaluation(rounds: &[u8], k: usize, x: Fq) -> Option<Fq>;
+/// Verify the terminal IPA opening and optional unabsorbed generator claim.
+/// Supply the previous protocol stages' transcript, original proof buffer,
+/// combined commitment, evaluation point and value, and the full serialized
+/// ParamsIpa blob. The embedded SHA-256 pins authenticate its curve and basis.
+/// A successful result covers this opening under the supplied statement.
+pub fn pallas_verify(
+    r: &mut pipa_transcript::PallasReader,
+    input: &[u8],
+    k: usize,
+    commitment: pallas::Point,
+    x: Fq,
+    v: Fq,
+    suffix: bool,
+    params: &[u8],
+) -> bool;
+
+/// One coefficient of init * product(1 + u_j X^(2^(k-1-j))). Round zero takes
+/// the most significant index bit. The first k canonical 32-byte little-endian challenge words are consumed.
+pub fn vesta_coefficient(rounds: &[u8], k: usize, index: usize, init: Fp) -> Option<Fp>;
+/// Evaluate the IPA folding polynomial at x for the first k ordered challenges.
+pub fn vesta_evaluation(rounds: &[u8], k: usize, x: Fp) -> Option<Fp>;
+/// Verify the terminal IPA opening and optional unabsorbed generator claim.
+/// Supply the previous protocol stages' transcript, original proof buffer,
+/// combined commitment, evaluation point and value, and the full serialized
+/// ParamsIpa blob. The embedded SHA-256 pins authenticate its curve and basis.
+/// A successful result covers this opening under the supplied statement.
+pub fn vesta_verify(
+    r: &mut pipa_transcript::VestaReader,
+    input: &[u8],
+    k: usize,
+    commitment: vesta::Point,
+    x: Fp,
+    v: Fp,
+    suffix: bool,
+    params: &[u8],
+) -> bool;

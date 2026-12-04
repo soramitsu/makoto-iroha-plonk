@@ -7,8 +7,9 @@ edition = "2027"
 makoto = "0.1.0"
 
 [library]
-modules = ["pipa_transcript"]
+modules = ["pipa_transcript", "ipa_opening"]
 
 [dependencies]
+sha2 = { path = "../sha2" }
 blake2 = { path = "../blake2" }
 iroha_pasta = { path = "../iroha_pasta" }

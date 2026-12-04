@@ -1,0 +1,1297 @@
+// SHA-256 of the complete canonical ParamsIpa encodings, from PINNED_PARAMS_V1.
+const PALLAS_PINS: [u8; 352] = [
+    129,
+    236,
+    252,
+    101,
+    97,
+    42,
+    62,
+    34,
+    244,
+    106,
+    220,
+    216,
+    119,
+    91,
+    84,
+    123,
+    71,
+    102,
+    113,
+    165,
+    225,
+    126,
+    152,
+    229,
+    48,
+    129,
+    64,
+    141,
+    92,
+    156,
+    122,
+    167,
+    249,
+    153,
+    207,
+    24,
+    120,
+    50,
+    178,
+    254,
+    108,
+    84,
+    230,
+    134,
+    86,
+    188,
+    237,
+    201,
+    45,
+    9,
+    2,
+    171,
+    66,
+    250,
+    39,
+    159,
+    92,
+    132,
+    95,
+    49,
+    51,
+    140,
+    94,
+    207,
+    110,
+    60,
+    159,
+    245,
+    101,
+    66,
+    94,
+    190,
+    160,
+    77,
+    227,
+    41,
+    179,
+    79,
+    179,
+    187,
+    96,
+    97,
+    163,
+    212,
+    52,
+    23,
+    112,
+    100,
+    72,
+    171,
+    0,
+    232,
+    227,
+    239,
+    182,
+    2,
+    48,
+    194,
+    168,
+    225,
+    164,
+    35,
+    70,
+    123,
+    150,
+    165,
+    134,
+    238,
+    151,
+    242,
+    230,
+    176,
+    77,
+    108,
+    201,
+    93,
+    225,
+    208,
+    218,
+    180,
+    242,
+    51,
+    169,
+    221,
+    173,
+    61,
+    12,
+    81,
+    66,
+    46,
+    23,
+    1,
+    229,
+    56,
+    207,
+    44,
+    80,
+    250,
+    47,
+    116,
+    137,
+    195,
+    13,
+    115,
+    71,
+    125,
+    87,
+    0,
+    216,
+    218,
+    111,
+    247,
+    63,
+    117,
+    194,
+    167,
+    174,
+    223,
+    4,
+    228,
+    86,
+    236,
+    134,
+    61,
+    225,
+    55,
+    74,
+    145,
+    169,
+    158,
+    83,
+    178,
+    71,
+    236,
+    128,
+    76,
+    78,
+    167,
+    136,
+    132,
+    0,
+    223,
+    159,
+    35,
+    173,
+    215,
+    71,
+    226,
+    39,
+    0,
+    10,
+    106,
+    75,
+    32,
+    212,
+    27,
+    118,
+    244,
+    36,
+    152,
+    41,
+    241,
+    107,
+    8,
+    177,
+    223,
+    10,
+    141,
+    108,
+    200,
+    137,
+    127,
+    164,
+    57,
+    75,
+    116,
+    104,
+    27,
+    81,
+    51,
+    47,
+    64,
+    57,
+    182,
+    52,
+    93,
+    163,
+    156,
+    72,
+    238,
+    157,
+    134,
+    204,
+    116,
+    201,
+    97,
+    5,
+    54,
+    255,
+    0,
+    123,
+    216,
+    182,
+    17,
+    216,
+    1,
+    208,
+    5,
+    152,
+    221,
+    59,
+    144,
+    194,
+    33,
+    73,
+    212,
+    37,
+    39,
+    215,
+    27,
+    219,
+    29,
+    55,
+    74,
+    27,
+    92,
+    194,
+    156,
+    247,
+    63,
+    120,
+    73,
+    168,
+    123,
+    206,
+    94,
+    36,
+    192,
+    209,
+    189,
+    160,
+    178,
+    132,
+    241,
+    43,
+    245,
+    112,
+    196,
+    14,
+    23,
+    122,
+    12,
+    155,
+    207,
+    99,
+    2,
+    12,
+    136,
+    66,
+    105,
+    219,
+    195,
+    219,
+    138,
+    39,
+    229,
+    131,
+    57,
+    79,
+    26,
+    198,
+    83,
+    131,
+    231,
+    251,
+    46,
+    212,
+    93,
+    246,
+    135,
+    46,
+    182,
+    224,
+    154,
+    143,
+    13,
+    253,
+    209,
+    141,
+    240,
+    236,
+    42,
+    213,
+    24,
+    109,
+    144,
+    10,
+    205,
+    83,
+    116,
+    234,
+    200,
+    23,
+    189,
+    187,
+    114,
+    240,
+    245,
+    27,
+    105,
+    70,
+    40,
+];
+const VESTA_PINS: [u8; 352] = [
+    96,
+    110,
+    199,
+    24,
+    83,
+    88,
+    142,
+    162,
+    65,
+    71,
+    7,
+    233,
+    143,
+    251,
+    24,
+    16,
+    145,
+    246,
+    152,
+    93,
+    41,
+    77,
+    3,
+    212,
+    22,
+    95,
+    180,
+    0,
+    169,
+    166,
+    179,
+    166,
+    67,
+    46,
+    73,
+    34,
+    136,
+    196,
+    60,
+    202,
+    189,
+    255,
+    185,
+    19,
+    98,
+    81,
+    9,
+    202,
+    118,
+    246,
+    99,
+    18,
+    205,
+    70,
+    37,
+    201,
+    162,
+    88,
+    162,
+    227,
+    58,
+    40,
+    196,
+    0,
+    150,
+    210,
+    68,
+    140,
+    72,
+    63,
+    77,
+    243,
+    126,
+    105,
+    180,
+    247,
+    45,
+    179,
+    40,
+    205,
+    133,
+    32,
+    176,
+    157,
+    73,
+    245,
+    231,
+    200,
+    1,
+    218,
+    121,
+    148,
+    21,
+    11,
+    155,
+    51,
+    183,
+    234,
+    19,
+    221,
+    60,
+    254,
+    93,
+    179,
+    132,
+    250,
+    178,
+    143,
+    217,
+    12,
+    76,
+    167,
+    50,
+    127,
+    178,
+    13,
+    63,
+    222,
+    22,
+    193,
+    46,
+    184,
+    179,
+    248,
+    21,
+    56,
+    203,
+    98,
+    101,
+    35,
+    95,
+    8,
+    98,
+    101,
+    205,
+    249,
+    139,
+    18,
+    81,
+    74,
+    179,
+    111,
+    233,
+    184,
+    73,
+    25,
+    136,
+    112,
+    145,
+    141,
+    115,
+    205,
+    22,
+    9,
+    3,
+    206,
+    176,
+    169,
+    84,
+    220,
+    30,
+    171,
+    111,
+    147,
+    160,
+    128,
+    206,
+    65,
+    185,
+    8,
+    217,
+    53,
+    192,
+    75,
+    210,
+    227,
+    237,
+    26,
+    194,
+    63,
+    39,
+    124,
+    21,
+    209,
+    28,
+    73,
+    157,
+    86,
+    210,
+    143,
+    160,
+    247,
+    27,
+    151,
+    176,
+    109,
+    164,
+    83,
+    185,
+    239,
+    177,
+    174,
+    24,
+    185,
+    186,
+    119,
+    195,
+    216,
+    112,
+    242,
+    45,
+    199,
+    40,
+    152,
+    41,
+    125,
+    87,
+    7,
+    227,
+    64,
+    195,
+    244,
+    72,
+    101,
+    118,
+    235,
+    230,
+    183,
+    91,
+    82,
+    129,
+    203,
+    29,
+    204,
+    46,
+    176,
+    72,
+    136,
+    150,
+    133,
+    115,
+    117,
+    134,
+    114,
+    181,
+    33,
+    82,
+    47,
+    98,
+    171,
+    237,
+    246,
+    54,
+    107,
+    184,
+    118,
+    28,
+    178,
+    120,
+    254,
+    77,
+    156,
+    245,
+    50,
+    94,
+    92,
+    188,
+    113,
+    13,
+    134,
+    60,
+    13,
+    236,
+    163,
+    233,
+    97,
+    225,
+    184,
+    246,
+    200,
+    115,
+    104,
+    144,
+    196,
+    51,
+    69,
+    196,
+    97,
+    225,
+    251,
+    41,
+    116,
+    156,
+    123,
+    208,
+    135,
+    7,
+    104,
+    4,
+    77,
+    83,
+    41,
+    180,
+    226,
+    147,
+    203,
+    45,
+    68,
+    218,
+    226,
+    77,
+    178,
+    85,
+    70,
+    5,
+    66,
+    123,
+    25,
+    208,
+    221,
+    23,
+    71,
+    128,
+    248,
+    12,
+    87,
+    125,
+    150,
+    141,
+    16,
+    188,
+    63,
+    10,
+    143,
+    129,
+    158,
+    85,
+    169,
+    107,
+    158,
+    136,
+    47,
+    254,
+    115,
+    193,
+    93,
+    85,
+    233,
+    249,
+    64,
+    83,
+    226,
+];
+
+fn power_of_two(k: usize) -> usize
+    requires k <= 28
+{
+    1usize << (k as u32)
+}
+fn pinned_degree(params: &[u8], pallas_curve: bool) -> Option<usize> {
+    if params.len() < 4 {
+        return None;
+    }
+    let k = params[0] as usize;
+    if params[1] != 0 || params[2] != 0 || params[3] != 0 || k < 6 || k > 16 {
+        return None;
+    }
+    if params.len() != 68 + 64 * power_of_two(k) {
+        return None;
+    }
+    let pins = if pallas_curve { PALLAS_PINS } else { VESTA_PINS };
+    let expected = point_word(&pins, 32 * (k - 6));
+    if sha2::digest(&params) == expected { Some(k) } else { None }
+}
+fn point_word(data: &[u8], at: usize) -> [u8; 32]
+    requires at <= data.len() && data.len() - at >= 32
+{
+    let mut bytes = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        bytes[i] = data[at + i];
+        i += 1;
+    }
+    bytes
+}
+
+// Challenges are stored in transcript order. Low index bits use the last challenge.
+fn store_word(data: &mut [u8; 512], at: usize, bytes: &[u8; 32]) {
+    let mut i: usize = 0;
+    while i < 32
+        decreases 32 - i
+    {
+        data[at + i] = bytes[i];
+        i += 1;
+    }
+}
+fn pallas_rounds_valid(rounds: &[u8], k: usize) -> bool {
+    if k > 28 || k > rounds.len() / 32 {
+        return false;
+    }
+    let mut j: usize = 0;
+    while j < k
+        decreases k - j
+    {
+        let bytes = point_word(&rounds, 32 * j);
+        let parsed = pasta_field::fq_from_repr(&bytes);
+        if parsed == None {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+fn pallas_round(rounds: &[u8], j: usize) -> Fq {
+    let bytes = point_word(&rounds, j * 32);
+    pasta_field::fq_from_raw_reduced(&bytes)
+}
+fn pallas_coeff(rounds: &[u8], k: usize, index: usize, init: Fq) -> Fq {
+    let mut term = init;
+    let mut bits = index;
+    let mut j = k;
+    while j > 0 && bits != 0
+        decreases j
+    {
+        j -= 1;
+        if (bits & 1) != 0 {
+            term = pasta_field::fq_mul(term, pallas_round(&rounds, j));
+        }
+        bits = bits / 2;
+    }
+    term
+}
+pub fn pallas_coefficient(rounds: &[u8], k: usize, index: usize, init: Fq) -> Option<Fq> {
+    if !pallas_rounds_valid(&rounds, k) {
+        return None;
+    }
+    if index >= power_of_two(k) {
+        return None;
+    }
+    Some(pallas_coeff(&rounds, k, index, init))
+}
+fn pallas_eval(rounds: &[u8], k: usize, x: Fq) -> Fq {
+    let mut acc = pasta_field::fq_one();
+    let mut power = x;
+    let mut j = k;
+    while j > 0
+        decreases j
+    {
+        j -= 1;
+        let term = pasta_field::fq_add(
+            pasta_field::fq_one(),
+            pasta_field::fq_mul(pallas_round(&rounds, j), power),
+        );
+        acc = pasta_field::fq_mul(acc, term);
+        power = pasta_field::fq_square(power);
+    }
+    acc
+}
+pub fn pallas_evaluation(rounds: &[u8], k: usize, x: Fq) -> Option<Fq> {
+    if !pallas_rounds_valid(&rounds, k) {
+        return None;
+    }
+    Some(pallas_eval(&rounds, k, x))
+}
+
+// PinnedParams encodes k, all G, all G_lagrange, W, U. Only G[0..2^k]
+// participates in this fold. The pin covers all input bytes, including the rest.
+fn pallas_param_point(params: &[u8], at: usize) -> Option<pallas::Point> {
+    if at > params.len() || params.len() - at < 32 {
+        return None;
+    }
+    let bytes = point_word(&params, at);
+    pallas::decode_commitment(&bytes)
+}
+fn pallas_folded(
+    params: &[u8],
+    rounds: &[u8],
+    k: usize,
+    g0: pallas::Point,
+) -> Option<pallas::Point> {
+    let n = power_of_two(k);
+    let one = pasta_field::fq_one();
+    let mut sum = g0;
+    let mut index: usize = 1;
+    while index < n
+        decreases n - index
+    {
+        let g = match pallas_param_point(&params, 4 + 32 * index) {
+            Some(p) => p,
+            None => {
+                return None;
+            }
+        };
+        let s = pallas_coeff(&rounds, k, index, one);
+        index += 1;
+        if index == n {
+            sum = pallas::add(sum, pallas::mul(g, s));
+        } else {
+            let h = match pallas_param_point(&params, 4 + 32 * index) {
+                Some(p) => p,
+                None => {
+                    return None;
+                }
+            };
+            let t = pallas_coeff(&rounds, k, index, one);
+            sum = pallas::add(sum, pallas::msm_pair(g, s, h, t));
+            index += 1;
+        }
+    }
+    Some(sum)
+}
+pub fn pallas_verify(
+    r: &mut pipa_transcript::PallasReader,
+    input: &[u8],
+    k: usize,
+    commitment: pallas::Point,
+    x: Fq,
+    v: Fq,
+    suffix: bool,
+    params: &[u8],
+) -> bool {
+    if k > 16 {
+        return false;
+    }
+    let pk = match pinned_degree(&params, true) {
+        Some(n) => n,
+        None => {
+            return false;
+        }
+    };
+    if k > pk {
+        return false;
+    }
+    let read_mask = pipa_transcript::pallas_read_point(&mut r, &input);
+    let mask = match read_mask {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let raw_xi = pipa_transcript::pallas_squeeze(&mut r);
+    let xi = pipa_transcript::pallas_nonzero(raw_xi);
+    let z = pipa_transcript::pallas_squeeze(&mut r);
+    let mut lhs = pallas::add(commitment, pallas::mul(mask, xi));
+    let mut rounds = [0u8; 512];
+    let mut j: usize = 0;
+    while j < k
+        decreases k - j
+    {
+        let read_left = pipa_transcript::pallas_read_point(&mut r, &input);
+        let left = match read_left {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+        let read_right = pipa_transcript::pallas_read_point(&mut r, &input);
+        let right = match read_right {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+        let raw_challenge = pipa_transcript::pallas_squeeze(&mut r);
+        let challenge = pipa_transcript::pallas_nonzero(raw_challenge);
+        let inverse = match pasta_field::fq_invert(challenge) {
+            Some(t) => t,
+            None => {
+                return false;
+            }
+        };
+        lhs = pallas::add(lhs, pallas::msm_pair(left, inverse, right, challenge));
+        let repr = pasta_field::fq_to_repr(challenge);
+        store_word(&mut rounds, j * 32, &repr);
+        j += 1;
+    }
+    let read_c = pipa_transcript::pallas_read_scalar(&mut r, &input);
+    let c = match read_c {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let read_f = pipa_transcript::pallas_read_scalar(&mut r, &input);
+    let f = match read_f {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let mut claim = pallas::identity();
+    if suffix {
+        let read_claim = pipa_transcript::pallas_read_generator(&mut r, &input);
+        claim = match read_claim {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+    }
+    if !pipa_transcript::pallas_finished(&r) {
+        return false;
+    }
+    let g0 = match pallas_param_point(&params, 4) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let folded = match pallas_folded(&params, &rounds, k, g0) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    if suffix && !pallas::equal(claim, folded) {
+        return false;
+    }
+    let w_offset = 4 + 64 * power_of_two(pk);
+    let w = match pallas_param_point(&params, w_offset) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let u = match pallas_param_point(&params, w_offset + 32) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let b = pallas_eval(&rounds, k, x);
+    let cbz = pasta_field::fq_mul(c, pasta_field::fq_mul(b, z));
+    let fixed = pallas::msm_pair(g0, v, u, cbz);
+    let terminal = pallas::msm_pair(w, f, folded, c);
+    pallas::equal(lhs, pallas::add(fixed, terminal))
+}
+#[test]
+fn pallas_top_bit_is_first_round() {
+    let a = pasta_field::fq_from_u64(2);
+    let c = pasta_field::fq_from_u64(5);
+    let mut rounds = [0u8; 96];
+    rounds[0] = 2;
+    rounds[32] = 3;
+    rounds[64] = 5;
+    let one = pasta_field::fq_one();
+    let first = pallas_coefficient(&rounds, 3, 4, one);
+    let last = pallas_coefficient(&rounds, 3, 1, one);
+    let product = pallas_coefficient(&rounds, 3, 7, one);
+    let high = pallas_coefficient(&rounds, 3, 8, one);
+    let missing = pallas_evaluation(&rounds, 4, a);
+    let b_x = pallas_evaluation(&rounds, 3, one);
+    assert first == Some(a);
+    assert last == Some(c);
+    let expected_product = pasta_field::fq_from_u64(30);
+    assert product == Some(expected_product);
+    let expected_b_x = pasta_field::fq_from_u64(72);
+    assert b_x == Some(expected_b_x);
+    assert high == None;
+    let bad = [255u8; 32];
+    let malformed = pallas_coefficient(&bad, 1, 0, one);
+    let malformed_eval = pallas_evaluation(&bad, 1, one);
+    let scaled = pallas_coefficient(&rounds, 3, 7, c);
+    let expected_scaled = pasta_field::fq_from_u64(150);
+    assert malformed == None;
+    assert malformed_eval == None;
+    assert scaled == Some(expected_scaled);
+    assert missing == None;
+}
+
+// Challenges are stored in transcript order. Low index bits use the last challenge.
+fn vesta_rounds_valid(rounds: &[u8], k: usize) -> bool {
+    if k > 28 || k > rounds.len() / 32 {
+        return false;
+    }
+    let mut j: usize = 0;
+    while j < k
+        decreases k - j
+    {
+        let bytes = point_word(&rounds, 32 * j);
+        let parsed = pasta_field::fp_from_repr(&bytes);
+        if parsed == None {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+fn vesta_round(rounds: &[u8], j: usize) -> Fp {
+    let bytes = point_word(&rounds, j * 32);
+    pasta_field::fp_from_raw_reduced(&bytes)
+}
+fn vesta_coeff(rounds: &[u8], k: usize, index: usize, init: Fp) -> Fp {
+    let mut term = init;
+    let mut bits = index;
+    let mut j = k;
+    while j > 0 && bits != 0
+        decreases j
+    {
+        j -= 1;
+        if (bits & 1) != 0 {
+            term = pasta_field::fp_mul(term, vesta_round(&rounds, j));
+        }
+        bits = bits / 2;
+    }
+    term
+}
+pub fn vesta_coefficient(rounds: &[u8], k: usize, index: usize, init: Fp) -> Option<Fp> {
+    if !vesta_rounds_valid(&rounds, k) {
+        return None;
+    }
+    if index >= power_of_two(k) {
+        return None;
+    }
+    Some(vesta_coeff(&rounds, k, index, init))
+}
+fn vesta_eval(rounds: &[u8], k: usize, x: Fp) -> Fp {
+    let mut acc = pasta_field::fp_one();
+    let mut power = x;
+    let mut j = k;
+    while j > 0
+        decreases j
+    {
+        j -= 1;
+        let term = pasta_field::fp_add(
+            pasta_field::fp_one(),
+            pasta_field::fp_mul(vesta_round(&rounds, j), power),
+        );
+        acc = pasta_field::fp_mul(acc, term);
+        power = pasta_field::fp_square(power);
+    }
+    acc
+}
+pub fn vesta_evaluation(rounds: &[u8], k: usize, x: Fp) -> Option<Fp> {
+    if !vesta_rounds_valid(&rounds, k) {
+        return None;
+    }
+    Some(vesta_eval(&rounds, k, x))
+}
+
+// PinnedParams encodes k, all G, all G_lagrange, W, U. Only G[0..2^k]
+// participates in this fold. The pin covers all input bytes, including the rest.
+fn vesta_param_point(params: &[u8], at: usize) -> Option<vesta::Point> {
+    if at > params.len() || params.len() - at < 32 {
+        return None;
+    }
+    let bytes = point_word(&params, at);
+    vesta::decode_commitment(&bytes)
+}
+fn vesta_folded(params: &[u8], rounds: &[u8], k: usize, g0: vesta::Point) -> Option<vesta::Point> {
+    let n = power_of_two(k);
+    let one = pasta_field::fp_one();
+    let mut sum = g0;
+    let mut index: usize = 1;
+    while index < n
+        decreases n - index
+    {
+        let g = match vesta_param_point(&params, 4 + 32 * index) {
+            Some(p) => p,
+            None => {
+                return None;
+            }
+        };
+        let s = vesta_coeff(&rounds, k, index, one);
+        index += 1;
+        if index == n {
+            sum = vesta::add(sum, vesta::mul(g, s));
+        } else {
+            let h = match vesta_param_point(&params, 4 + 32 * index) {
+                Some(p) => p,
+                None => {
+                    return None;
+                }
+            };
+            let t = vesta_coeff(&rounds, k, index, one);
+            sum = vesta::add(sum, vesta::msm_pair(g, s, h, t));
+            index += 1;
+        }
+    }
+    Some(sum)
+}
+pub fn vesta_verify(
+    r: &mut pipa_transcript::VestaReader,
+    input: &[u8],
+    k: usize,
+    commitment: vesta::Point,
+    x: Fp,
+    v: Fp,
+    suffix: bool,
+    params: &[u8],
+) -> bool {
+    if k > 16 {
+        return false;
+    }
+    let pk = match pinned_degree(&params, false) {
+        Some(n) => n,
+        None => {
+            return false;
+        }
+    };
+    if k > pk {
+        return false;
+    }
+    let read_mask = pipa_transcript::vesta_read_point(&mut r, &input);
+    let mask = match read_mask {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let raw_xi = pipa_transcript::vesta_squeeze(&mut r);
+    let xi = pipa_transcript::vesta_nonzero(raw_xi);
+    let z = pipa_transcript::vesta_squeeze(&mut r);
+    let mut lhs = vesta::add(commitment, vesta::mul(mask, xi));
+    let mut rounds = [0u8; 512];
+    let mut j: usize = 0;
+    while j < k
+        decreases k - j
+    {
+        let read_left = pipa_transcript::vesta_read_point(&mut r, &input);
+        let left = match read_left {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+        let read_right = pipa_transcript::vesta_read_point(&mut r, &input);
+        let right = match read_right {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+        let raw_challenge = pipa_transcript::vesta_squeeze(&mut r);
+        let challenge = pipa_transcript::vesta_nonzero(raw_challenge);
+        let inverse = match pasta_field::fp_invert(challenge) {
+            Some(t) => t,
+            None => {
+                return false;
+            }
+        };
+        lhs = vesta::add(lhs, vesta::msm_pair(left, inverse, right, challenge));
+        let repr = pasta_field::fp_to_repr(challenge);
+        store_word(&mut rounds, j * 32, &repr);
+        j += 1;
+    }
+    let read_c = pipa_transcript::vesta_read_scalar(&mut r, &input);
+    let c = match read_c {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let read_f = pipa_transcript::vesta_read_scalar(&mut r, &input);
+    let f = match read_f {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let mut claim = vesta::identity();
+    if suffix {
+        let read_claim = pipa_transcript::vesta_read_generator(&mut r, &input);
+        claim = match read_claim {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+    }
+    if !pipa_transcript::vesta_finished(&r) {
+        return false;
+    }
+    let g0 = match vesta_param_point(&params, 4) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let folded = match vesta_folded(&params, &rounds, k, g0) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    if suffix && !vesta::equal(claim, folded) {
+        return false;
+    }
+    let w_offset = 4 + 64 * power_of_two(pk);
+    let w = match vesta_param_point(&params, w_offset) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let u = match vesta_param_point(&params, w_offset + 32) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let b = vesta_eval(&rounds, k, x);
+    let cbz = pasta_field::fp_mul(c, pasta_field::fp_mul(b, z));
+    let fixed = vesta::msm_pair(g0, v, u, cbz);
+    let terminal = vesta::msm_pair(w, f, folded, c);
+    vesta::equal(lhs, vesta::add(fixed, terminal))
+}
+#[test]
+fn vesta_top_bit_is_first_round() {
+    let a = pasta_field::fp_from_u64(2);
+    let c = pasta_field::fp_from_u64(5);
+    let mut rounds = [0u8; 96];
+    rounds[0] = 2;
+    rounds[32] = 3;
+    rounds[64] = 5;
+    let one = pasta_field::fp_one();
+    let first = vesta_coefficient(&rounds, 3, 4, one);
+    let last = vesta_coefficient(&rounds, 3, 1, one);
+    let product = vesta_coefficient(&rounds, 3, 7, one);
+    let high = vesta_coefficient(&rounds, 3, 8, one);
+    let missing = vesta_evaluation(&rounds, 4, a);
+    let b_x = vesta_evaluation(&rounds, 3, one);
+    assert first == Some(a);
+    assert last == Some(c);
+    let expected_product = pasta_field::fp_from_u64(30);
+    assert product == Some(expected_product);
+    let expected_b_x = pasta_field::fp_from_u64(72);
+    assert b_x == Some(expected_b_x);
+    assert high == None;
+    let bad = [255u8; 32];
+    let malformed = vesta_coefficient(&bad, 1, 0, one);
+    let malformed_eval = vesta_evaluation(&bad, 1, one);
+    let scaled = vesta_coefficient(&rounds, 3, 7, c);
+    let expected_scaled = pasta_field::fp_from_u64(150);
+    assert malformed == None;
+    assert malformed_eval == None;
+    assert scaled == Some(expected_scaled);
+    assert missing == None;
+}

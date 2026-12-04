@@ -1,0 +1,266 @@
+fn emit(data: &[u8])
+    uses io
+{
+    let mut i: usize = 0;
+    while i < data.len()
+        decreases data.len() - i
+    {
+        print_uint(data[i] as u64);
+        print_str(",");
+        i += 1;
+    }
+}
+
+fn fill(out: &mut [u8], len: usize) -> bool
+    uses io
+{
+    if len > out.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < len
+        decreases len - i
+    {
+        match read_byte() {
+            Some(v) => {
+                out[i] = v;
+            },
+            None => {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
+fn pallas_open(
+    k: usize,
+    has_suffix: bool,
+    commitment_word: &[u8; 32],
+    x_word: &[u8; 32],
+    v_word: &[u8; 32],
+    input: &[u8],
+    size: usize,
+    params: &[u8],
+) -> bool {
+    let commitment = match pallas::decode_commitment(&commitment_word) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let x = match pasta_field::fq_from_repr(&x_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let v = match pasta_field::fq_from_repr(&v_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let domain: [u8; 8] = [112, 105, 112, 97, 45, 114, 98, 49];
+    let mut transcript = pipa_transcript::pallas_start(&domain, size);
+    let bound = pipa_transcript::pallas_point(&mut transcript, commitment);
+    if !bound {
+        return false;
+    }
+    pipa_transcript::pallas_scalar(&mut transcript, x);
+    pipa_transcript::pallas_scalar(&mut transcript, v);
+    let ok = ipa_opening::pallas_verify(
+        &mut transcript,
+        &input,
+        k,
+        commitment,
+        x,
+        v,
+        has_suffix,
+        &params,
+    );
+    ok
+}
+fn pallas_fold(k: usize, rounds: &[u8], x_word: &[u8; 32]) -> bool
+    uses io
+{
+    let x = match pasta_field::fq_from_repr(&x_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let one = pasta_field::fq_one();
+    let b = match ipa_opening::pallas_evaluation(&rounds, k, x) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let repr = pasta_field::fq_to_repr(b);
+    emit(&repr);
+    let mut j: usize = 0;
+    let n = 1usize << (k as u32);
+    while j < n
+        decreases n - j
+    {
+        let s = match ipa_opening::pallas_coefficient(&rounds, k, j, one) {
+            Some(t) => t,
+            None => {
+                return false;
+            }
+        };
+        let raw = pasta_field::fq_to_repr(s);
+        emit(&raw);
+        j += 1;
+    }
+    true
+}
+
+fn vesta_open(
+    k: usize,
+    has_suffix: bool,
+    commitment_word: &[u8; 32],
+    x_word: &[u8; 32],
+    v_word: &[u8; 32],
+    input: &[u8],
+    size: usize,
+    params: &[u8],
+) -> bool {
+    let commitment = match vesta::decode_commitment(&commitment_word) {
+        Some(p) => p,
+        None => {
+            return false;
+        }
+    };
+    let x = match pasta_field::fp_from_repr(&x_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let v = match pasta_field::fp_from_repr(&v_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let domain: [u8; 8] = [112, 105, 112, 97, 45, 114, 98, 49];
+    let mut transcript = pipa_transcript::vesta_start(&domain, size);
+    let bound = pipa_transcript::vesta_point(&mut transcript, commitment);
+    if !bound {
+        return false;
+    }
+    pipa_transcript::vesta_scalar(&mut transcript, x);
+    pipa_transcript::vesta_scalar(&mut transcript, v);
+    let ok = ipa_opening::vesta_verify(
+        &mut transcript,
+        &input,
+        k,
+        commitment,
+        x,
+        v,
+        has_suffix,
+        &params,
+    );
+    ok
+}
+fn vesta_fold(k: usize, rounds: &[u8], x_word: &[u8; 32]) -> bool
+    uses io
+{
+    let x = match pasta_field::fp_from_repr(&x_word) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let one = pasta_field::fp_one();
+    let b = match ipa_opening::vesta_evaluation(&rounds, k, x) {
+        Some(t) => t,
+        None => {
+            return false;
+        }
+    };
+    let repr = pasta_field::fp_to_repr(b);
+    emit(&repr);
+    let mut j: usize = 0;
+    let n = 1usize << (k as u32);
+    while j < n
+        decreases n - j
+    {
+        let s = match ipa_opening::vesta_coefficient(&rounds, k, j, one) {
+            Some(t) => t,
+            None => {
+                return false;
+            }
+        };
+        let raw = pasta_field::fp_to_repr(s);
+        emit(&raw);
+        j += 1;
+    }
+    true
+}
+
+fn main() -> u8
+    uses io
+{
+    let mut header = [0u8; 6];
+    let valid = fill(&mut header, 6);
+    if !valid || header[0] > 1 || header[1] > 1 || header[2] > 16 {
+        return 1;
+    }
+    let lane = header[0];
+    let k = header[2] as usize;
+    let mut x = [0u8; 32];
+    let read_x = fill(&mut x, 32);
+    if !read_x {
+        return 1;
+    }
+    if header[1] == 1 {
+        let mut rounds = [0u8; 512];
+        let ready = fill(&mut rounds, 32 * k);
+        if !ready {
+            return 1;
+        }
+        let mut ok = false;
+        if lane == 0 {
+            ok = pallas_fold(k, &rounds, &x);
+        } else {
+            ok = vesta_fold(k, &rounds, &x);
+        }
+        if !ok {
+            return 1;
+        }
+        println();
+    } else {
+        let mut commitment = [0u8; 32];
+        let mut value = [0u8; 32];
+        let mut params = [0u8; 4164];
+        let mut input = [0u8; 1152];
+        let size = header[4] as usize + 256 * (header[5] as usize);
+        if size > input.len() {
+            return 1;
+        }
+        let c = fill(&mut commitment, 32);
+        let v = fill(&mut value, 32);
+        let p = fill(&mut params, 4164);
+        let data = fill(&mut input, size);
+        if !c || !v || !p || !data {
+            return 1;
+        }
+        let suffix = header[3] == 1;
+        let ok = if lane == 0 {
+            pallas_open(k, suffix, &commitment, &x, &value, &input, size, &params)
+        } else {
+            vesta_open(k, suffix, &commitment, &x, &value, &input, size, &params)
+        };
+        if ok {
+            print_str("1");
+        } else {
+            print_str("0");
+        }
+        println();
+    }
+    0
+}
