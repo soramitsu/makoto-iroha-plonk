@@ -1,11 +1,14 @@
 use pipa_constraints::Challenges;
 
-fn read_into(data: &mut [u8]) -> bool
+fn read_into(data: &mut [u8], used: usize) -> bool
     uses io
 {
     let mut i: usize = 0;
-    while i < data.len()
-        decreases data.len() - i
+    if used > data.len() {
+        return false;
+    }
+    while i < used
+        decreases used - i
     {
         data[i] = match read_byte() {
             Some(x) => x,
@@ -19,6 +22,7 @@ fn read_into(data: &mut [u8]) -> bool
 }
 fn evaluate(
     kind: u8,
+    length: usize,
     used: usize,
     desc: &[u8],
     cs: &[u8],
@@ -26,7 +30,7 @@ fn evaluate(
     inputs: &[u8],
     out: &mut [u8],
 ) -> bool {
-    let d = match pipa_descriptor::read(kind, &desc, 0, desc.len()) {
+    let d = match pipa_descriptor::read(kind, &desc, 0, length) {
         Some(v) => v,
         None => {
             return false;
@@ -102,16 +106,25 @@ fn main() -> u8
     let mut desc = [0u8; 19742];
     let mut cs = [0u8; 192];
     let mut ev = [0u8; 1984];
-    let mut inputs = [0u8; 288];
+    let mut inputs = [0u8; 800];
     let mut out = [0u8; 32];
-    let a = read_into(&mut desc);
-    let b = read_into(&mut cs);
-    let e = read_into(&mut ev);
-    let f = read_into(&mut inputs);
+    let mut length: usize = 19742;
+    let mut capacity: usize = 288;
+    if kind == 3 {
+        length = 6912;
+        capacity = 800;
+    } else if kind == 4 {
+        length = 5126;
+        capacity = 672;
+    }
+    let a = read_into(&mut desc, length);
+    let b = read_into(&mut cs, 192);
+    let e = read_into(&mut ev, 1984);
+    let f = read_into(&mut inputs, capacity);
     if !a || !b || !e || !f {
         return 1;
     }
-    let computed = evaluate(kind, used, &desc, &cs, &ev, &inputs, &mut out);
+    let computed = evaluate(kind, length, used, &desc, &cs, &ev, &inputs, &mut out);
     if computed {
         let mut i: usize = 0;
         while i < 32

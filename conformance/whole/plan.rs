@@ -1,4 +1,4 @@
-//! Emit the verifier's static multiopening plan for the exact stock confidential descriptor.
+//! Emit the verifier's static multiopening plan for the selected stock Vesta Direct descriptor.
 use iroha_plonk::{
     keys::DescriptorBinding,
     pcs::multiopen::{PlannedQuery, SlotKind},

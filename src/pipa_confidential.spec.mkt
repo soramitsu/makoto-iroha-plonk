@@ -1,5 +1,5 @@
 use payload::Span;
-/// Whole-proof decisions for the fixed stock confidential relations.
+/// Whole-proof decisions for the five deployed stock Vesta Direct relations.
 pub enum Verdict {
     Verified,
     UnsupportedRelation,
@@ -11,6 +11,8 @@ pub enum Verdict {
     InvalidProof,
 }
 /// Verify the original Vesta Direct PLONK proof against the selected compiled key and public column.
+/// Kinds 0, 1, 2, 3 and 4 select confidential transfer, full redemption, redemption with change,
+/// Kaigi authorization and Kaigi usage, respectively.
 /// All spans are half-open offsets into their corresponding immutable original buffers. The outer
 /// carrier, registration, backend, asset and ledger checks belong to the calling protocol.
 pub fn verify(

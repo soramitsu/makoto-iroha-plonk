@@ -5,7 +5,7 @@ pub struct Opening {
     pub x: pasta_field::Fp,
     pub value: pasta_field::Fp,
 }
-/// Reduce the exact static queries of the three admitted confidential relations.
+/// Reduce the exact static queries of the five admitted Vesta Direct relations.
 pub fn reduce(
     r: &mut pipa_transcript::VestaReader,
     input: &[u8],

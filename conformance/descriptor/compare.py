@@ -38,23 +38,27 @@ def records(raws, projections):
         ("reverse-span",raw,2,1),("oversized-span",raw,0,20001),
     ]:
         yield name, packet(0,0,b,start,end),b"0,"
-    yield "unknown-relation", packet(3,0,raw,0,len(raw)), b"0,"
+    yield "unknown-relation", packet(5,0,raw,0,len(raw)), b"0,"
 
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--kamotsu",type=Path,required=True)
+    ap.add_argument("--rustc", default="rustc", help="compiler matching the --plonk-rlib artifact")
     ap.add_argument("--plonk-rlib",type=Path,required=True)
     ap.add_argument("--stock",type=Path,required=True,help="directory from conformance/vk/material.rs")
+    ap.add_argument("--kaigi-registry", type=Path, help="Iroha kaigi_registry_v1 directory for both deployed Kaigi circuits")
     ap.add_argument("--interpreter",type=Path,help="reference runner from ../ipa with extended step allowance")
     ap.add_argument("--backend",choices=["native","interpreter","both"],default="both")
     args=ap.parse_args()
     compiler=args.kamotsu.resolve(strict=True)
     artifact=args.plonk_rlib.resolve(strict=True)
     paths=[args.stock/f"{name}.descriptor" for name in NAMES]
+    if args.kaigi_registry:
+        paths.extend(args.kaigi_registry / f"{name}.descriptor" for name in ("authorization", "usage"))
     with tempfile.TemporaryDirectory() as tmp:
         oracle=Path(tmp)/"oracle"
-        subprocess.run(["rustc","--edition=2024","-L",f"dependency={artifact.parent}","--extern",
+        subprocess.run([args.rustc,"--edition=2024","-L",f"dependency={artifact.parent}","--extern",
                         f"iroha_plonk={artifact}", HERE/"reference.rs","-o",oracle],check=True)
         projections=[subprocess.check_output([oracle,path]) for path in paths]
     all_records=list(records([p.read_bytes() for p in paths],projections))

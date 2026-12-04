@@ -22,26 +22,22 @@ fn fill(out: &mut [u8], start: usize, count: usize) -> bool
 fn size(header: &[u8], at: usize) -> usize {
     header[at] as usize + 256 * (header[at + 1] as usize)
 }
-fn run(params: &mut [u8]) -> u8
+fn run(head: &[u8; 9], params: &mut [u8]) -> u8
     uses io
 {
-    let mut head = [0u8; 9];
-    let ok = fill(&mut head, 0, 9);
-    if !ok {
-        return 1;
-    }
     let dl = size(&head, 1);
     let kl = size(&head, 3);
     let vl = size(&head, 5);
     let pl = size(&head, 7);
     let mut key = [0u8; 40960];
-    let mut values = [0u8; 320];
+    let mut values = [0u8; 832];
     let mut transcript = [0u8; 4096];
     let a = fill(&mut key, 3, dl);
     let b = fill(&mut key, 8 + dl, kl);
     let c = fill(&mut values, 5, vl);
     let d = fill(&mut transcript, 7, pl);
-    let e = fill(&mut params, 0, 524356);
+    let bound = params.len();
+    let e = fill(&mut params, 0, bound);
     if !a || !b || !c || !d || !e {
         return 1;
     }
@@ -93,6 +89,15 @@ fn run(params: &mut [u8]) -> u8
 fn main() -> u8
     uses io
 {
-    let result_code = run(&mut scratch_bytes(524356));
+    let mut head = [0u8; 9];
+    let ok = fill(&mut head, 0, 9);
+    if !ok {
+        return 1;
+    }
+    if head[0] == 3 || head[0] == 4 {
+        let result_code = run(&head, &mut scratch_bytes(262212));
+        return result_code;
+    }
+    let result_code = run(&head, &mut scratch_bytes(524356));
     result_code
 }

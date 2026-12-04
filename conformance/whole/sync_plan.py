@@ -1,15 +1,16 @@
-"""Render the common stock plan emitted by the Rust protocol owner."""
+"""Render the exact stock query plans emitted by the Rust protocol owner."""
 import argparse
 import ast
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+NAMES = ("transfer","full","change","authorization","usage")
+TABLES = ("SLOT_KIND","SLOT_INDEX","SLOT_SET","SLOT_VALUES","SET_SIZE","SET_POINT")
 
 
-def render(text):
-    slots, positions, sets = [], [], []
-    rotations = []
+def plan(text, confidential):
+    slots, queries, sets = [], [], []
     for line in text.splitlines():
         tag, rest = line.split(" ", 1)
         if tag == "slot":
@@ -18,39 +19,62 @@ def render(text):
         elif tag == "set":
             sets.append(ast.literal_eval(rest))
         elif tag == "first":
-            positions.append(tuple(map(int, rest.split())))
+            queries.append(tuple(map(int, rest.split())))
         elif tag == "rotations":
             rotations = ast.literal_eval(rest)
         else:
             raise ValueError("unexpected stock query plan entry: " + tag)
-    assert rotations == [0, 1, -1, -6]
-    assert len(slots) == 47 and len(positions) == 60 and len(sets) == 5
-    # Rust read_proof evaluation order, mapped into pipa_values workspace words.
-    ordered = [*range(15), 46, 47, 49, 50, 52, 53, 51, 48, 55, 57, 59, 58, 56,
-               *range(15, 37), *range(38, 46), 61, 60]
+    standard = [0,1,-1,-6]
+    assert rotations == (standard if confidential else [0,1,-6])
+    # The evaluation buffer stores three words per permutation set. The final last
+    # rotation is absent from the transcript and the buffer's corresponding word is unused.
+    fixed = sum(kind == 1 for kind, _, _, _ in slots)
+    sigma = sum(kind == 6 for kind, _, _, _ in slots)
+    perms = sum(kind == 2 for kind, _, _, _ in slots)
+    lookups = sum(kind == 3 for kind, _, _, _ in slots)
+    fixed_at, sigma_at = 15, 16 + fixed
+    perm_at = sigma_at + sigma
+    lookup_at = perm_at + 3 * perms
+    random_at = lookup_at + 5 * lookups
+    # See Rust verifier::read_proof for the evaluation order that corresponds to queries().
+    ordered = list(range(15))
+    for i in range(perms):
+        ordered += [perm_at+3*i, perm_at+3*i+1]
+    ordered += [perm_at+3*i+2 for i in reversed(range(perms-1))]
+    for i in range(lookups):
+        ordered += [lookup_at+5*i+j for j in (0,2,4,3,1)]
+    ordered += list(range(fixed_at,fixed_at+fixed))
+    ordered += list(range(sigma_at,sigma_at+sigma))
+    ordered += [random_at+1,random_at]
     values = [255] * (len(slots) * 3)
-    for word, (slot, position) in zip(ordered, positions, strict=True):
+    for word, (slot, position) in zip(ordered, queries, strict=True):
         assert values[slot * 3 + position] == 255
         values[slot * 3 + position] = word
     for i, (_, _, group, points) in enumerate(slots):
-        assert sets[group] == points
-        assert all(values[i * 3 + j] < 62 for j in range(len(points)))
-    def field(name, data):
-        return f"const {name}: [u8; {len(data)}] = [{', '.join(str(x) for x in data)}];"
-    return "\n".join([field("SLOT_KIND", [s[0] for s in slots]), field("SLOT_INDEX", [s[1] for s in slots]),
-        field("SLOT_SET", [s[2] for s in slots]), field("SLOT_VALUES", values),
-        field("SET_SIZE", [len(v) for v in sets]),
-        field("SET_POINT", [i for group in sets for i in group + [255] * (3 - len(group))])])
+        assert sets[group] == points and len(points) <= 3
+        assert all(values[i * 3 + j] <= random_at+1 for j in range(len(points)))
+    points = [i for group in sets for i in
+              [standard.index(rotations[j]) for j in group] + [255] * (3-len(group))]
+    return [[s[0] for s in slots],[s[1] for s in slots],[s[2] for s in slots],
+            values,[len(v) for v in sets],points]
+
+
+def render(source):
+    plans = [(source / f"{name}.plan").read_text() for name in NAMES]
+    assert plans[0] == plans[1] == plans[2]
+    parts = [plan(plans[0],True),plan(plans[3],False),plan(plans[4],False)]
+    assert [(len(p[0]),len(p[4])) for p in parts] == [(47,5),(39,3),(38,3)]
+    rows = [[x for p in parts for x in p[i]] for i in range(len(TABLES))]
+    return "\n".join(f"const {name}: [u8; {len(row)}] = [{', '.join(map(str,row))}];"
+                     for name,row in zip(TABLES,rows,strict=True))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="directory containing transfer/full/change.plan")
+    parser.add_argument("directory", type=Path, help="directory with plans for all five stock descriptors")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    plans = [(args.directory / f"{name}.plan").read_text() for name in ("transfer","full","change")]
-    assert len(set(plans)) == 1, "the deployed profiles need distinct plans"
-    expected = render(plans[0])
+    expected = render(args.directory)
     if args.check:
         pattern = r"const (\w+): \[u8; \d+\] = \[(.*?)\];"
         def tables(text):
@@ -58,6 +82,6 @@ if __name__ == "__main__":
                     for tag, words in re.findall(pattern, text, flags=re.S)}
         actual = (ROOT / "src/pipa_multiopen.mkt").read_text()
         if tables(expected) != tables(actual):
-            raise SystemExit("compiled Makoto query tables differ from the stock Rust plan")
+            raise SystemExit("compiled Makoto query tables differ from the stock Rust plans")
     else:
         print(expected)

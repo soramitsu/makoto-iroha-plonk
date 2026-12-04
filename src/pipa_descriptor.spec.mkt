@@ -67,7 +67,8 @@ pub struct Node {
 }
 
 /// Admit the original canonical descriptor bytes of transfer (0), full redemption
-/// (1) or redemption with change (2), as selected by the caller's registered relation.
+/// (1), redemption with change (2), Kaigi authorization (3) or Kaigi usage (4),
+/// as selected by the registered relation.
 pub fn read(kind: u8, data: &[u8], start: usize, end: usize) -> Option<Descriptor>;
 /// Open a nested Norito vector within an admitted descriptor.
 pub fn table(data: &[u8], span: Span) -> Option<Table>;

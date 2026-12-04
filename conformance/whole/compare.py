@@ -1,4 +1,4 @@
-"""Drive stock Rust and native Makoto whole-proof admissions on generated confidential envelopes."""
+"""Drive stock Rust and native Makoto whole-proof admissions on generated Vesta Direct envelopes."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, replace
@@ -49,7 +49,7 @@ def cases(stock):
         yield edit(f"{name} key under transfer identity", "descriptor" if name == "full" else "key",
                    vk=owner.vk, desc=owner.desc)
     yield edit("foreign selector activations", "key", vk=a.vk[:-1]+bytes([a.vk[-1] ^ 1]))
-    yield edit("unsupported relation", "unsupported", kind=3)
+    yield edit("unsupported relation", "unsupported", kind=5)
     yield edit("partial public column", "instances", column=a.column[:-1])
     yield edit("noncanonical public scalar", "instances", column=word(a.column,0,b"\xff"*32))
     yield edit("short proof", "malformed", transcript=a.transcript[:-1])
@@ -67,6 +67,33 @@ def cases(stock):
     yield edit("changed terminal blind", "invalid", transcript=word(a.transcript,116,increment(a.transcript[3712:3744])))
     yield edit("validly encoded false folded generator", "invalid", transcript=word(a.transcript,117,a.vk[10:42]))
     yield edit("exchange same-geometry transfer and change proofs", "invalid", transcript=change.transcript)
+
+    for i, name in enumerate(("authorization", "usage"), 3):
+        profile = Case(name, i, *((stock / f"{name}.{ext}").read_bytes()
+                                 for ext in ("descriptor","vk","inputs","proof")),
+                       (stock / "vesta-k12.params").read_bytes())
+        yield profile
+        def kaigi(label, verdict, **changes):
+            return replace(profile, name=f"{name} {label}", verdict=verdict, **changes)
+        words = len(profile.transcript)//32
+        q = words - 32
+        other = "usage" if name == "authorization" else "authorization"
+        yield kaigi("foreign key", "key", vk=(stock/f"{other}.vk").read_bytes())
+        yield kaigi("crossed descriptor", "descriptor", desc=(stock/f"{other}.descriptor").read_bytes())
+        yield kaigi("corrupted selector", "key", vk=profile.vk[:-1]+bytes([profile.vk[-1]^1]))
+        yield kaigi("changed public column", "invalid", column=word(profile.column,0,increment(profile.column[:32])))
+        yield kaigi("noncanonical instance", "instances", column=word(profile.column,0,b"\xff"*32))
+        yield kaigi("wrong statement rows","instances",column=(stock/f"{other}.inputs").read_bytes())
+        yield kaigi("wrong setup","parameters",params=bytes([13])+profile.params[1:])
+        yield kaigi("truncated","malformed",transcript=profile.transcript[:-32])
+        yield kaigi("trailing","malformed",transcript=profile.transcript+b"\x00")
+        yield kaigi("crossed proof","malformed",transcript=(stock/f"{other}.proof").read_bytes())
+        for index, role in [(0,"advice"),(q,"combined quotient"),(q+4,"mask")]:
+            yield kaigi(f"identity {role}", "malformed", transcript=word(profile.transcript,index,bytes(32)))
+        for index in (23, q+1, words-2, words-1):
+            yield kaigi(f"noncanonical word {index}","malformed",transcript=word(profile.transcript,index,b"\xff"*32))
+        yield kaigi("wrong terminal blind","invalid",transcript=word(profile.transcript,words-2,increment(profile.transcript[-64:-32])))
+        yield kaigi("false generator","invalid",transcript=word(profile.transcript,words-1,profile.vk[10:42]))
 
 
 def run(case, rust, native, stock):
@@ -92,7 +119,7 @@ def main():
     args=parser.parse_args()
     if args.workers < 1 or not (args.core_rlib or args.rust_reference):
         parser.error("supply a positive worker count and either --core-rlib or --rust-reference")
-    with tempfile.TemporaryDirectory(prefix="confidential-whole-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pipa-whole-") as tmp:
         ref=args.rust_reference
         if not ref:
             ref=Path(tmp)/"reference"
@@ -103,7 +130,7 @@ def main():
             jobs=[pool.submit(run,c,ref,HERE/"target/debug/whole_vectors",args.stock) for c in suite]
             for job in as_completed(jobs):
                 print(job.result(),flush=True)
-        print(f"Matched all {len(suite)} stock confidential admission cases.")
+        print(f"Matched all {len(suite)} stock PLONK admission cases.")
 
 
 if __name__=="__main__":

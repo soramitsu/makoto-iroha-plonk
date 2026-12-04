@@ -1,4 +1,4 @@
-//! Verify full stock confidential PLONK proofs with the production Rust implementations.
+//! Verify full stock Vesta Direct PLONK proofs with the production Rust implementations.
 use ff::PrimeField;
 use iroha_pasta::{Eq, Fp, msm::MemoryBudget};
 use iroha_plonk::{
@@ -25,6 +25,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         0 => "transfer",
         1 => "full",
         2 => "change",
+        3 => "authorization",
+        4 => "usage",
         _ => {
             println!("reject");
             return Ok(());
@@ -37,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (vk, rest) = rest.split_at(b);
     let (column, rest) = rest.split_at(c);
     let (proof, params) = rest.split_at(d);
-    // The stock confidential verifier requires exactly the carrier generated for this relation.
+    // The stock Vesta Direct verifier requires exactly the carrier generated for this relation.
     let outer = desc == fs::read(stock.join(format!("{kind}.descriptor")))?
         && vk == fs::read(stock.join(format!("{kind}.vk")))?;
     let verified = (|| -> Result<bool, Box<dyn Error>> {

@@ -1,4 +1,4 @@
-/// A Vesta VK admitted for the selected deployed confidential relation.
+/// A Vesta VK admitted for the selected deployed Vesta Direct relation.
 /// Point offsets refer to the original immutable input bytes.
 #[derive(Copy)]
 pub struct Key {

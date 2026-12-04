@@ -10,6 +10,23 @@ pub struct Challenges {
     pub x: Fp,
     pub xn: Fp,
 }
+/// Word offsets in the deployed descriptor's canonical evaluation workspace. Each
+/// permutation set reserves product, next and last; the final unused last word
+/// is skipped. The advice evaluations start at word zero.
+#[derive(Copy)]
+pub struct Layout {
+    pub fixed: usize,
+    pub instance: usize,
+    pub sigma: usize,
+    pub permutation: usize,
+    pub lookup: usize,
+    pub random: usize,
+    pub h: usize,
+    pub sets: usize,
+}
+/// Derive packed offsets from the admitted profile and its checked query counts.
+pub fn layout(d: &Descriptor) -> Option<Layout>;
+
 /// Fold the authenticated descriptor's gate, permutation and lookup constraints in
 /// stock Vesta verification order and divide by x^n-1. Supply the original descriptor
 /// buffer, the PIPA-R scalar workspace and the single public input column prefix.

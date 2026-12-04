@@ -9,13 +9,18 @@ import tempfile
 from capture import build as build_observer
 
 HERE = Path(__file__).resolve().parent
-PROFILES = ("transfer", "full", "change")
+PROFILES = ("transfer", "full", "change", "authorization", "usage")
+QUOTIENT_WORD = (61, 61, 61, 55, 54)
+DESCRIPTOR_LENGTH = (19742, 19742, 19742, 6912, 5126)
+PUBLIC_CAPACITY = (288, 288, 288, 800, 672)
 # A changed canonical proof evaluation from each family. Offsets count full
 # proof words, including the 23 point commitments before the first evaluation.
 CHANGES = (
     ((23, "advice"), (69, "permutation-product")),
     ((38, "fixed"), (71, "permutation-link")),
     ((61, "sigma"), (77, "lookup-product"), (80, "lookup-previous")),
+    ((38, "fixed"), (73, "last-permutation-link")),
+    ((46, "sigma"), (73, "final-permutation-product")),
 )
 
 
@@ -23,18 +28,19 @@ def show(word):
     return b"".join(str(x).encode() + b"," for x in word)
 
 
-def call(binary, stock, name, proof, prefix=None):
+def call(binary, stock, name, proof, inputs_path, prefix=None):
     env = os.environ.copy()
     if prefix:
         env["PUBLIC_IPA_CAPTURE"] = str(prefix)
-    return subprocess.check_output([binary, stock, name, proof], env=env).strip()
+    return subprocess.check_output([binary, stock, name, proof, inputs_path], env=env).strip()
 
 
 def packet(kind, desc, evaluations, inputs, used=None):
-    assert len(desc) == 19742 and len(evaluations) == 2176
+    assert len(desc) == DESCRIPTOR_LENGTH[kind] and len(evaluations) == 2176
     # Leave the output slot empty to verify that Makoto computes its own scalar.
     return (struct.pack("<BH", kind, len(inputs) if used is None else used) +
-            desc + evaluations[:-32] + bytes(32) + inputs.ljust(288, b"\0"))
+            desc + replace(evaluations, 6 + QUOTIENT_WORD[kind], bytes(32)) +
+            inputs.ljust(PUBLIC_CAPACITY[kind], b"\0"))
 
 
 def replace(data, word, value):
@@ -42,29 +48,37 @@ def replace(data, word, value):
     return data[:offset] + value + data[offset + 32:]
 
 
-def records(stock, refs, work):
+def records(stock, refs, work, profiles):
     for i, name in enumerate(PROFILES):
+        if name not in profiles:
+            continue
         proof = (stock / f"{name}.proof").read_bytes()
         desc = (stock / f"{name}.descriptor").read_bytes()
         inputs = (stock / f"{name}.inputs").read_bytes()
-        trials = [(name, proof, b"1")]
+        trials = [(name, proof, inputs, b"1")]
         for pos, label in CHANGES[i]:
             offset = 32 * pos
             # Word 0 and 1 are canonical and one always differs from the source.
             v = int(proof[offset:offset + 32] == bytes(32)).to_bytes(32, "little")
-            trials.append((f"{name}-{label}", replace(proof, pos, v), b"0"))
-        for label, candidate, verdict in trials:
+            trials.append((f"{name}-{label}", replace(proof, pos, v), inputs, b"0"))
+        if i >= 3:
+            changed = replace(inputs, 0, int(inputs[:32] == bytes(32)).to_bytes(32, "little"))
+            trials.append((f"{name}-changed-public", proof, changed, b"0"))
+        for label, candidate, column, verdict in trials:
             path = work / f"{label}.proof"
             prefix = work / label
             path.write_bytes(candidate)
+            inputs_path = work / f"{label}.inputs"
+            inputs_path.write_bytes(column)
             for binary in ("stock", "capture"):
-                got = call(refs / binary, stock, name, path, prefix if binary == "capture" else None)
+                got = call(refs / binary, stock, name, path, inputs_path, prefix if binary == "capture" else None)
                 if got != verdict:
                     raise AssertionError(f"unexpected Rust verdict for {binary}/{label}: {got!r}")
             trace = prefix.with_suffix(".evaluations").read_bytes()
             assert len(prefix.with_suffix(".opening").read_bytes()) == 96
-            expected = trace[-32:]
-            yield label, packet(i, desc, trace, inputs), show(expected)
+            offset = (6 + QUOTIENT_WORD[i]) * 32
+            expected = trace[offset:offset+32]
+            yield label, packet(i, desc, trace, column), show(expected)
             if i == 0 and label == name:
                 zero, one, invalid = bytes(32), bytes([1]) + bytes(31), bytes([255]) * 32
                 for word, value, tag in ((4, zero, "zero-x"), (5, one, "subgroup-xn"),
@@ -82,6 +96,7 @@ def main():
     parser.add_argument("--iroha", type=Path, help="Rust source matching the --plonk-rlib build")
     parser.add_argument("--plonk-rlib", type=Path)
     parser.add_argument("--capture-build", type=Path, help="use an existing capture.py build")
+    parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=PROFILES)
     parser.add_argument("--backend", choices=["native", "interpreter", "both"], default="both")
     parser.add_argument("--interpreter", type=Path, help="extended-budget runner from conformance/ipa")
     args = parser.parse_args()
@@ -95,7 +110,7 @@ def main():
             refs = work / "build"
             refs.mkdir()
             build_observer(args.iroha.resolve(), args.plonk_rlib.resolve(), refs)
-        cases = list(records(args.stock, refs, work))
+        cases = list(records(args.stock, refs, work, args.profiles))
         for mode in ("native", "interpreter"):
             if args.backend not in (mode, "both"):
                 continue

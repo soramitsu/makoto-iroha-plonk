@@ -39,10 +39,10 @@ fn scalars(
 }
 // Structural classification is only needed if the numeric reduction or terminal equation fails.
 // This prevents a malformed encoding and a decoded-but-false proof from sharing a decision.
-fn classify(input: &[u8], start: usize) -> Verdict {
+fn classify(input: &[u8], start: usize, words: usize, combined: usize, sets: usize) -> Verdict {
     let mut index: usize = 0;
-    while index < 118
-        decreases 118 - index
+    while index < words
+        decreases words - index
     {
         let mut b = [0u8; 32];
         let mut j: usize = 0;
@@ -52,12 +52,12 @@ fn classify(input: &[u8], start: usize) -> Verdict {
             b[j] = input[start + 32 * index + j];
             j += 1;
         }
-        if index < 23 || index == 82 || (index >= 88 && index <= 114) {
+        if index < 23 || index == combined || (index > combined + sets && index + 3 < words) {
             let point = vesta::decode_commitment(&b);
             if point == None {
                 return Verdict::MalformedProof;
             }
-        } else if index == 117 {
+        } else if index + 1 == words {
             let point = vesta::decode(&b);
             if point == None {
                 return Verdict::MalformedProof;
@@ -83,7 +83,7 @@ pub fn verify(
     transcript: Span,
     params: &[u8],
 ) -> Verdict {
-    if kind > 2 {
+    if kind > 4 {
         return Verdict::UnsupportedRelation;
     }
     let d = match pipa_descriptor::read(kind, &key_carrier, descriptor.start, descriptor.end) {
@@ -98,7 +98,15 @@ pub fn verify(
             return Verdict::Key;
         }
     };
-    let expected = if kind == 1 { 8usize } else { 9usize };
+    let expected = if kind == 3 {
+        25usize
+    } else if kind == 4 {
+        21usize
+    } else if kind == 1 {
+        8usize
+    } else {
+        9usize
+    };
     let rows = match pipa_descriptor::instance_length(&key_carrier, d.instances, 0) {
         Some(t) => t,
         None => {
@@ -119,7 +127,7 @@ pub fn verify(
         || column.end - column.start != rows * 32 {
         return Verdict::Instances;
     }
-    let mut public = [0u8; 288];
+    let mut public = [0u8; 800];
     let mut j: usize = 0;
     while j < rows * 32
         decreases rows * 32 - j
@@ -136,9 +144,27 @@ pub fn verify(
     if dk != Some(d.k) {
         return Verdict::Parameters;
     }
+    let l = match pipa_constraints::layout(&d) {
+        Some(v) => v,
+        None => {
+            return Verdict::Descriptor;
+        }
+    };
+    let groups = if kind >= 3 { 3usize } else { 5usize };
+    // The initial point section contains advice, lookup columns/products, permutation products,
+    // the random polynomial, and quotient pieces. All five selected profiles have 23 points.
+    let combined = 23
+        + d.advice_queries.left
+        + d.fixed_queries.left
+        + 1
+        + d.permutation.left
+        + 3 * l.sets
+        - 1
+        + 5 * d.lookups.left;
+    let words = combined + 1 + groups + 1 + 2 * d.k + 3;
     if transcript.start > transcript.end
         || transcript.end > proof_buffer.len()
-        || transcript.end - transcript.start != 3776 {
+        || transcript.end - transcript.start != words * 32 {
         return Verdict::MalformedProof;
     }
     let domain: [u8; 8] = [112, 105, 112, 97, 45, 114, 98, 49];
@@ -169,13 +195,13 @@ pub fn verify(
         return Verdict::MalformedProof;
     }
     let theta = pipa_transcript::vesta_squeeze(&mut r);
-    let lookup = consume_points(&mut r, &proof_buffer, 2);
+    let lookup = consume_points(&mut r, &proof_buffer, 2 * d.lookups.left);
     if !lookup {
         return Verdict::MalformedProof;
     }
     let beta = pipa_transcript::vesta_squeeze(&mut r);
     let gamma = pipa_transcript::vesta_squeeze(&mut r);
-    let products = consume_points(&mut r, &proof_buffer, 5);
+    let products = consume_points(&mut r, &proof_buffer, l.sets + d.lookups.left + 1);
     if !products {
         return Verdict::MalformedProof;
     }
@@ -220,13 +246,13 @@ pub fn verify(
         }
     };
     let mut evals = [0u8; 1984];
-    let put_column = pipa_values::put(&mut evals, 37, cv);
-    let ae = scalars(&mut r, &proof_buffer, &mut evals, 0, 15);
-    let fe = scalars(&mut r, &proof_buffer, &mut evals, 15, 22);
-    let random = scalars(&mut r, &proof_buffer, &mut evals, 60, 1);
-    let sigma = scalars(&mut r, &proof_buffer, &mut evals, 38, 8);
-    let perms = scalars(&mut r, &proof_buffer, &mut evals, 46, 8);
-    let lookups = scalars(&mut r, &proof_buffer, &mut evals, 55, 5);
+    let put_column = pipa_values::put(&mut evals, l.instance, cv);
+    let ae = scalars(&mut r, &proof_buffer, &mut evals, 0, d.advice_queries.left);
+    let fe = scalars(&mut r, &proof_buffer, &mut evals, l.fixed, d.fixed_queries.left);
+    let random = scalars(&mut r, &proof_buffer, &mut evals, l.random, 1);
+    let sigma = scalars(&mut r, &proof_buffer, &mut evals, l.sigma, d.permutation.left);
+    let perms = scalars(&mut r, &proof_buffer, &mut evals, l.permutation, 3 * l.sets - 1);
+    let lookups = scalars(&mut r, &proof_buffer, &mut evals, l.lookup, 5 * d.lookups.left);
     if !put_column || !ae || !fe || !random || !sigma || !perms || !lookups {
         return Verdict::MalformedProof;
     }
@@ -251,7 +277,7 @@ pub fn verify(
             return Verdict::InvalidProof;
         }
     };
-    let put_h = pipa_values::put(&mut evals, 61, h);
+    let put_h = pipa_values::put(&mut evals, l.h, h);
     if !put_h {
         return Verdict::InvalidProof;
     }
@@ -268,7 +294,7 @@ pub fn verify(
     let opening = match reduction {
         Some(t) => t,
         None => {
-            return classify(&proof_buffer, transcript.start);
+            return classify(&proof_buffer, transcript.start, words, combined, groups);
         }
     };
     let accepted = ipa_opening::vesta_verify(
@@ -284,5 +310,5 @@ pub fn verify(
     if accepted {
         return Verdict::Verified;
     }
-    classify(&proof_buffer, transcript.start)
+    classify(&proof_buffer, transcript.start, words, combined, groups)
 }

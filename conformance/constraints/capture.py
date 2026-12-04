@@ -27,22 +27,31 @@ def build(iroha, plonk, work):
     {
         use ff::PrimeField;
         let mut words = [C::ScalarExt::ZERO; 62];
-        words[..15].copy_from_slice(&advice_evals);
-        words[15..37].copy_from_slice(&fixed_evals);
-        words[37..38].copy_from_slice(&instance_evals);
-        words[38..46].copy_from_slice(&sigma_evals);
+        let fixed = advice_evals.len();
+        let instance = fixed + fixed_evals.len();
+        let sigma = instance + instance_evals.len();
+        let permutation = sigma + sigma_evals.len();
+        let lookup = permutation + set_evals.len() * 3;
+        let random = lookup + lookup_evals.len() * 5;
+        words[..fixed].copy_from_slice(&advice_evals);
+        words[fixed..instance].copy_from_slice(&fixed_evals);
+        words[instance..sigma].copy_from_slice(&instance_evals);
+        words[sigma..permutation].copy_from_slice(&sigma_evals);
         for (i, set) in set_evals.iter().enumerate() {
-            let offset = 46 + 3 * i;
+            let offset = permutation + 3 * i;
             words[offset] = set.product;
             words[offset + 1] = set.next;
             words[offset + 2] = set.last.unwrap_or(C::ScalarExt::ZERO);
         }
-        let lookup = lookup_evals[0];
-        words[55..60].copy_from_slice(&[
-            lookup.product, lookup.product_next, lookup.input, lookup.input_prev, lookup.table,
-        ]);
-        words[60] = random_eval;
-        words[61] = expected_h;
+        for (i, argument) in lookup_evals.iter().enumerate() {
+            let offset = lookup + 5 * i;
+            words[offset..offset + 5].copy_from_slice(&[
+                argument.product, argument.product_next, argument.input,
+                argument.input_prev, argument.table,
+            ]);
+        }
+        words[random] = random_eval;
+        words[random + 1] = expected_h;
         let bytes: Vec<u8> = [beta, gamma, theta, y, x, xn]
             .into_iter()
             .chain(words)
@@ -78,12 +87,12 @@ def build(iroha, plonk, work):
         args += ["--extern", f"{name}={artifact}"]
     for feature in json.loads(manifest["features"]):
         args += ["--cfg", f'feature="{feature}"']
-    subprocess.run([*args, src / "lib.rs", "-o", lib], check=True)
+    subprocess.run([*args, src / "lib.rs", "-o", lib], cwd=iroha, check=True)
     for tag, library in [("stock", plonk), ("capture", lib)]:
         args = [*command, "--extern", f"iroha_plonk={library}"]
         for name in ["iroha_pasta", "ff"]:
             args += ["--extern", f"{name}={artifacts[name]}"]
-        subprocess.run([*args, HERE / "reference.rs", "-o", work / tag], check=True)
+        subprocess.run([*args, HERE / "reference.rs", "-o", work / tag], cwd=iroha, check=True)
 
 
 def main():

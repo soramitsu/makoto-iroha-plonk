@@ -142,7 +142,7 @@ pub fn equality(data: &[u8], it: Table, index: usize) -> Option<EqualityColumn> 
     let mut c = cursor(s);
     let kind = value(&data, &mut c, 4);
     let col = value(&data, &mut c, 4);
-    if !done(&c) || kind > 2 {
+    if !done(&c) || kind > 4 {
         return None;
     }
     Some(EqualityColumn { kind: kind as u8, index: col as usize })
@@ -242,7 +242,17 @@ pub fn node(data: &[u8], span: Span) -> Option<Node> {
 // are eligible. The selected pin covers the entire frame, including all gates,
 // equality columns, lookups, selector metadata and the Norito checksum.
 pub fn read(kind: u8, data: &[u8], start: usize, end: usize) -> Option<Descriptor> {
-    if start > end || end > data.len() || end - start < 40 || end - start > 16777216 || kind > 2 {
+    if kind > 4 || start > end || end > data.len() {
+        return None;
+    }
+    // Each registered compiled descriptor has one canonical frame length.
+    let mut length: usize = 19742;
+    if kind == 3 {
+        length = 6912;
+    } else if kind == 4 {
+        length = 5126;
+    }
+    if end - start != length {
         return None;
     }
     let mut header = [0u8; 40];
@@ -362,42 +372,7 @@ pub fn read(kind: u8, data: &[u8], start: usize, end: usize) -> Option<Descripto
 }
 
 fn pinned(kind: u8) -> [u8; 32] {
-    if kind == 0 {
-        [
-            78,
-            161,
-            155,
-            188,
-            8,
-            36,
-            220,
-            223,
-            171,
-            186,
-            77,
-            172,
-            245,
-            209,
-            241,
-            241,
-            119,
-            234,
-            183,
-            142,
-            96,
-            80,
-            164,
-            166,
-            245,
-            200,
-            255,
-            238,
-            228,
-            59,
-            83,
-            148,
-        ]
-    } else if kind == 1 {
+    if kind == 1 {
         [
             224,
             168,
@@ -432,7 +407,78 @@ fn pinned(kind: u8) -> [u8; 32] {
             248,
             35,
         ]
+    } else if kind == 3 {
+        [
+            105,
+            202,
+            155,
+            210,
+            136,
+            165,
+            100,
+            112,
+            97,
+            157,
+            221,
+            156,
+            61,
+            189,
+            62,
+            126,
+            83,
+            155,
+            224,
+            110,
+            171,
+            41,
+            172,
+            168,
+            109,
+            119,
+            23,
+            174,
+            18,
+            133,
+            3,
+            90,
+        ]
+    } else if kind == 4 {
+        [
+            20,
+            107,
+            93,
+            160,
+            210,
+            183,
+            142,
+            95,
+            18,
+            50,
+            76,
+            77,
+            151,
+            128,
+            116,
+            193,
+            107,
+            53,
+            208,
+            47,
+            189,
+            161,
+            244,
+            98,
+            152,
+            100,
+            48,
+            113,
+            51,
+            212,
+            63,
+            250,
+        ]
     } else {
+        // Confidential transfer and redemption with change share their descriptor.
         [
             78,
             161,

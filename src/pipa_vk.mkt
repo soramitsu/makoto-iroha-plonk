@@ -104,6 +104,76 @@ const CHANGE: [u8; 32] = [
     225,
 ];
 
+const AUTHORIZATION: [u8; 32] = [
+    235,
+    241,
+    38,
+    60,
+    7,
+    77,
+    157,
+    50,
+    53,
+    216,
+    41,
+    225,
+    150,
+    225,
+    7,
+    108,
+    9,
+    32,
+    109,
+    202,
+    127,
+    214,
+    182,
+    0,
+    240,
+    133,
+    231,
+    131,
+    201,
+    89,
+    190,
+    204,
+];
+
+const USAGE: [u8; 32] = [
+    21,
+    162,
+    122,
+    252,
+    166,
+    236,
+    87,
+    28,
+    85,
+    80,
+    70,
+    217,
+    82,
+    106,
+    59,
+    51,
+    157,
+    11,
+    236,
+    159,
+    209,
+    109,
+    23,
+    161,
+    32,
+    207,
+    43,
+    185,
+    254,
+    77,
+    19,
+    74,
+];
+
 fn u32le(input: &[u8], at: usize) -> usize {
     let mut out: usize = 0;
     let mut i: usize = 0;
@@ -135,14 +205,17 @@ pub fn read(
     start: usize,
     end: usize,
 ) -> Option<Key> {
-    if desc.kind > 2 || start > end || end > input.len() || end - start < 10 {
+    if desc.kind > 4 || start > end || end > input.len() || end - start < 10 {
         return None;
     }
-    if desc.k != 13
-        || desc.fixed != 22
-        || desc.permutation.left != 8
+    let kaigi = desc.kind >= 3;
+    let fixed = if desc.kind == 3 { 8usize } else if desc.kind == 4 { 7usize } else { 22usize };
+    let selectors = if desc.kind == 3 { 7usize } else if desc.kind == 4 { 5usize } else { 17usize };
+    if desc.k != (if kaigi { 12usize } else { 13usize })
+        || desc.fixed != fixed
+        || desc.permutation.left != (if kaigi { 12usize } else { 8usize })
         || !desc.compress
-        || desc.selectors.left != 17 {
+        || desc.selectors.left != selectors {
         return None;
     }
     let rows = 1usize << (desc.k as u32);
@@ -155,7 +228,17 @@ pub fn read(
         || u32le(&input, start + 6) != desc.fixed {
         return None;
     }
-    let pinned = if desc.kind == 0 { TRANSFER } else if desc.kind == 1 { FULL } else { CHANGE };
+    let pinned = if desc.kind == 0 {
+        TRANSFER
+    } else if desc.kind == 1 {
+        FULL
+    } else if desc.kind == 2 {
+        CHANGE
+    } else if desc.kind == 3 {
+        AUTHORIZATION
+    } else {
+        USAGE
+    };
     let mut hash = blake2::start();
     let absorbed = blake2::update(&mut hash, &input, start, end);
     if !absorbed || blake2::finish(&hash) != pinned {

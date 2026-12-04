@@ -11,6 +11,53 @@ struct Acc {
     value: Fp,
 }
 
+pub fn layout(d: &Descriptor) -> Option<Layout> {
+    if d.kind > 4
+        || d.advice_queries.left != 15
+        || d.instance_queries.left != 1
+        || d.instances.left != 1
+        || d.types.left != 1 {
+        return None;
+    }
+    let kaigi = d.kind >= 3;
+    if kaigi {
+        let mut fixed: usize = 7;
+        if d.kind == 3 {
+            fixed = 8;
+        }
+        if d.k != 12
+            || d.fixed_queries.left != fixed
+            || d.permutation.left != 12
+            || d.chunk != 2
+            || d.lookups.left != 0 {
+            return None;
+        }
+    } else if d.k != 13
+        || d.fixed_queries.left != 22
+        || d.permutation.left != 8
+        || d.chunk != 3
+        || d.lookups.left != 1 {
+        return None;
+    }
+    let fixed = d.advice_queries.left;
+    let instance = fixed + d.fixed_queries.left;
+    let sigma = instance + d.instance_queries.left;
+    let permutation = sigma + d.permutation.left;
+    let sets = (d.permutation.left + d.chunk - 1) / d.chunk;
+    let lookup = permutation + 3 * sets;
+    let random = lookup + 5 * d.lookups.left;
+    Some(Layout {
+        fixed: fixed,
+        instance: instance,
+        sigma: sigma,
+        permutation: permutation,
+        lookup: lookup,
+        random: random,
+        h: random + 1,
+        sets: sets,
+    })
+}
+
 // Each term contributes its position's power of y, including a zero term.
 fn fold(s: &mut Acc, y: Fp, value: Fp) {
     s.value = pasta_field::fp_add(pasta_field::fp_mul(s.value, y), value);
@@ -121,7 +168,14 @@ fn masks(d: &Descriptor, ch: &Challenges) -> Option<Masks> {
     })
 }
 
-fn expression(bytes: &[u8], ops: Table, ev: &[u8], inputs: &[u8], rows: usize) -> Option<Fp> {
+fn expression(
+    bytes: &[u8],
+    ops: Table,
+    ev: &[u8],
+    inputs: &[u8],
+    rows: usize,
+    layout: Layout,
+) -> Option<Fp> {
     // MAX_EXPRESSION_STACK in the Rust descriptor contract is 1024 scalars.
     let mut stack = [0u8; 32768];
     let mut depth: usize = 0;
@@ -152,12 +206,12 @@ fn expression(bytes: &[u8], ops: Table, ev: &[u8], inputs: &[u8], rows: usize) -
             };
         } else if op.kind == 1 || op.kind == 2 || op.kind == 3 {
             let mut base: usize = 0;
-            let mut count: usize = 15;
+            let mut count: usize = layout.fixed;
             if op.kind == 1 {
-                base = 15;
-                count = 22;
+                base = layout.fixed;
+                count = layout.instance - layout.fixed;
             } else if op.kind == 3 {
-                base = 37;
+                base = layout.instance;
                 count = 1;
             }
             if op.index >= count {
@@ -235,6 +289,7 @@ fn fold_expressions(
     inputs: &[u8],
     rows: usize,
     challenge: Fp,
+    layout: Layout,
 ) -> bool {
     let mut it = polynomials;
     while it.left > 0
@@ -253,7 +308,7 @@ fn fold_expressions(
                 return false;
             }
         };
-        let value = match expression(&bytes, ops, &ev, &inputs, rows) {
+        let value = match expression(&bytes, ops, &ev, &inputs, rows, layout) {
             Some(x) => x,
             None => {
                 return false;
@@ -288,18 +343,19 @@ fn permute(
     ev: &[u8],
     m: Masks,
     ch: &Challenges,
+    layout: Layout,
 ) -> bool {
     let one = pasta_field::fp_one();
-    let z0 = scalar(&ev, 46, 0, &mut state);
-    let zlast = scalar(&ev, 46, 6, &mut state);
+    let z0 = scalar(&ev, layout.permutation, 0, &mut state);
+    let zlast = scalar(&ev, layout.permutation, 3 * (layout.sets - 1), &mut state);
     fold(&mut state, ch.y, pasta_field::fp_mul(m.first, pasta_field::fp_sub(one, z0)));
     fold(&mut state, ch.y, pasta_field::fp_mul(m.last, pasta_field::fp_sub(zlast, one)));
     let mut set: usize = 1;
-    while set < 3
-        decreases 3 - set
+    while set < layout.sets
+        decreases layout.sets - set
     {
-        let prod = scalar(&ev, 46, set * 3, &mut state);
-        let prev = scalar(&ev, 46, (set - 1) * 3 + 2, &mut state);
+        let prod = scalar(&ev, layout.permutation, set * 3, &mut state);
+        let prev = scalar(&ev, layout.permutation, (set - 1) * 3 + 2, &mut state);
         fold(&mut state, ch.y, pasta_field::fp_mul(m.first, pasta_field::fp_sub(prod, prev)));
         set += 1;
     }
@@ -307,11 +363,11 @@ fn permute(
     let step = pasta_field::fp_delta();
     let mut i: usize = 0;
     set = 0;
-    while set < 3
-        decreases 3 - set
+    while set < layout.sets
+        decreases layout.sets - set
     {
-        let mut left = scalar(&ev, 46, 3 * set + 1, &mut state);
-        let mut right = scalar(&ev, 46, 3 * set, &mut state);
+        let mut left = scalar(&ev, layout.permutation, 3 * set + 1, &mut state);
+        let mut right = scalar(&ev, layout.permutation, 3 * set, &mut state);
         let limit = (set + 1) * d.chunk;
         while i < d.permutation.left && i < limit
             decreases d.permutation.left - i
@@ -326,10 +382,10 @@ fn permute(
             let mut base: usize = 0;
             if col.kind == 1 {
                 queries = d.fixed_queries;
-                base = 15;
+                base = layout.fixed;
             } else if col.kind == 2 {
                 queries = d.instance_queries;
-                base = 37;
+                base = layout.instance;
             }
             let q = match zero_query(&bytes, queries, col.index) {
                 Some(v) => v,
@@ -338,7 +394,7 @@ fn permute(
                 }
             };
             let value = scalar(&ev, base, q, &mut state);
-            let sigma = scalar(&ev, 38, i, &mut state);
+            let sigma = scalar(&ev, layout.sigma, i, &mut state);
             let a = pasta_field::fp_add(
                 pasta_field::fp_add(value, pasta_field::fp_mul(ch.beta, sigma)),
                 ch.gamma,
@@ -363,6 +419,7 @@ fn lookup_terms(
     rows: usize,
     m: Masks,
     ch: &Challenges,
+    layout: Layout,
 ) -> bool {
     let s = match pipa_descriptor::item(&bytes, d.lookups, 0) {
         Some(v) => v,
@@ -386,6 +443,7 @@ fn lookup_terms(
         &inputs,
         rows,
         ch.theta,
+        layout,
     );
     let valid2 = fold_expressions(
         &mut table_side,
@@ -395,16 +453,17 @@ fn lookup_terms(
         &inputs,
         rows,
         ch.theta,
+        layout,
     );
     if !valid1 || !valid2 {
         return false;
     }
     let one = pasta_field::fp_one();
-    let z = scalar(&ev, 55, 0, &mut state);
-    let zn = scalar(&ev, 55, 1, &mut state);
-    let a = scalar(&ev, 55, 2, &mut state);
-    let a_prev = scalar(&ev, 55, 3, &mut state);
-    let t = scalar(&ev, 55, 4, &mut state);
+    let z = scalar(&ev, layout.lookup, 0, &mut state);
+    let zn = scalar(&ev, layout.lookup, 1, &mut state);
+    let a = scalar(&ev, layout.lookup, 2, &mut state);
+    let a_prev = scalar(&ev, layout.lookup, 3, &mut state);
+    let t = scalar(&ev, layout.lookup, 4, &mut state);
     let lhs = pasta_field::fp_mul(
         pasta_field::fp_mul(zn, norm(pasta_field::fp_add(a, ch.beta))),
         norm(pasta_field::fp_add(t, ch.gamma)),
@@ -433,15 +492,13 @@ pub fn expected_h(
     public_used: usize,
     challenges: &Challenges,
 ) -> Option<Fp> {
-    if evaluations.len() < 61 * 32
-        || d.fixed_queries.left != 22
-        || d.advice_queries.left != 15
-        || d.instance_queries.left != 1
-        || d.instances.left != 1
-        || d.types.left != 1
-        || d.permutation.left != 8
-        || d.chunk != 3
-        || d.lookups.left != 1 {
+    let positions = match layout(&d) {
+        Some(v) => v,
+        None => {
+            return None;
+        }
+    };
+    if evaluations.len() / 32 <= positions.random {
         return None;
     }
     let rows = match pipa_descriptor::instance_length(&descriptor_bytes, d.instances, 0) {
@@ -491,27 +548,31 @@ pub fn expected_h(
             &public_values,
             rows,
             challenges.y,
+            positions,
         );
         if !ok {
             return None;
         }
     }
-    let a = permute(&mut state, &d, &descriptor_bytes, &evaluations, m, &challenges);
+    let a = permute(&mut state, &d, &descriptor_bytes, &evaluations, m, &challenges, positions);
     if !a {
         return None;
     }
-    let b = lookup_terms(
-        &mut state,
-        &d,
-        &descriptor_bytes,
-        &evaluations,
-        &public_values,
-        rows,
-        m,
-        &challenges,
-    );
-    if !b {
-        return None;
+    if d.lookups.left == 1 {
+        let valid = lookup_terms(
+            &mut state,
+            &d,
+            &descriptor_bytes,
+            &evaluations,
+            &public_values,
+            rows,
+            m,
+            &challenges,
+            positions,
+        );
+        if !valid {
+            return None;
+        }
     }
     let inv = match pasta_field::fp_invert(
         pasta_field::fp_sub(challenges.xn, pasta_field::fp_one()),

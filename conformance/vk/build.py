@@ -30,9 +30,10 @@ def build(core_rlib, source, output, names):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("core_rlib", type=Path)
-    parser.add_argument("program", choices=["material", "proofs", "params"])
+    parser.add_argument("program", choices=["material", "proofs", "params", "kaigi"])
     parser.add_argument("output", type=Path)
     a = parser.parse_args()
     extra = {"material": ["norito"], "params": ["iroha_plonk","iroha_pasta"],
+             "kaigi": ["kaigi_zk", "iroha_data_model", "norito"],
              "proofs": ["iroha_crypto","iroha_data_model","norito","zeroize"]}
     build(a.core_rlib, HERE / f"{a.program}.rs", a.output, extra[a.program])
