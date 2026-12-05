@@ -838,6 +838,26 @@ fn pallas_folded(
 ) -> Option<pallas::Point> {
     let n = power_of_two(k);
     let one = pasta_field::fq_one();
+    // For a full basis, add each decoded generator directly to the public
+    // multi-scalar sum. The coefficient of G[0] is one.
+    if n >= 32 {
+        let mut buckets = pallas::bucket_msm();
+        let mut i: usize = 1;
+        while i < n
+            decreases n - i
+        {
+            let point = match pallas_param_point(&params, 4 + 32 * i) {
+                Some(value) => value,
+                None => {
+                    return None;
+                }
+            };
+            let coefficient = pallas_coeff(&rounds, k, i, one);
+            pallas::bucket_push(&mut buckets, point, coefficient);
+            i += 1;
+        }
+        return Some(pallas::add(g0, pallas::bucket_finish(&buckets)));
+    }
     let mut sum = g0;
     let mut index: usize = 1;
     while index < n
@@ -1108,6 +1128,26 @@ fn vesta_param_point(params: &[u8], at: usize) -> Option<vesta::Point> {
 fn vesta_folded(params: &[u8], rounds: &[u8], k: usize, g0: vesta::Point) -> Option<vesta::Point> {
     let n = power_of_two(k);
     let one = pasta_field::fp_one();
+    // For a full basis, add each decoded generator directly to the public
+    // multi-scalar sum. The coefficient of G[0] is one.
+    if n >= 32 {
+        let mut buckets = vesta::bucket_msm();
+        let mut i: usize = 1;
+        while i < n
+            decreases n - i
+        {
+            let point = match vesta_param_point(&params, 4 + 32 * i) {
+                Some(value) => value,
+                None => {
+                    return None;
+                }
+            };
+            let coefficient = vesta_coeff(&rounds, k, i, one);
+            vesta::bucket_push(&mut buckets, point, coefficient);
+            i += 1;
+        }
+        return Some(vesta::add(g0, vesta::bucket_finish(&buckets)));
+    }
     let mut sum = g0;
     let mut index: usize = 1;
     while index < n

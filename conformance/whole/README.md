@@ -40,3 +40,11 @@ python3 conformance/whole/compare.py --stock "$work/stock" \
 ```
 
 The Rust comparison invokes its production `verify_full`. The Makoto comparison uses nonzero offsets for every carrier field. Cases include the five corresponding proofs, swapping same-descriptor circuits, substituted keys and selector bits, malformed words and proof boundaries, altered canonical public values, changed parameters, terminal scalar changes, and false folded-generator claims.
+
+Time the complete degree-13 verifier with a checked native executable and a
+release-linked Rust reference. Each sample includes process startup, parsing,
+pinned parameter authentication and the full opening equation.
+
+```sh
+python3 conformance/whole/bench.py --stock "$work/stock" --native "$native" --rust "$reference"
+```
