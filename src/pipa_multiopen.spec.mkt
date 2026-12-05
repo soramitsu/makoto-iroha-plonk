@@ -6,6 +6,9 @@ pub struct Opening {
     pub value: pasta_field::Fp,
 }
 /// Reduce the exact static queries of the five admitted Vesta Direct relations.
+/// Each set is a Horner sum at x1, and all sets following the initial quotient
+/// commitment are a Horner sum at x4. A quotient piece with index i has the
+/// additional weight (x^n)^i. One public MSM evaluates these coefficients.
 pub fn reduce(
     r: &mut pipa_transcript::VestaReader,
     input: &[u8],

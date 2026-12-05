@@ -11,7 +11,10 @@ pub fn pallas_evaluation(rounds: &[u8], k: usize, x: Fq) -> Option<Fq>;
 /// combined commitment, evaluation point and value, and the full serialized
 /// ParamsIpa blob. The embedded SHA-256 pins authenticate its curve and basis.
 /// The folded generator is the sum of the first 2^k basis points weighted by
-/// the challenge products indexed by their set bits. A suffix claim must equal this sum.
+/// the challenge products indexed by their set bits. The six lowest bits index
+/// one coefficient table per contiguous range. The ranges sum independently
+/// and the result is identical under serial evaluation. A suffix claim must
+/// equal this sum.
 pub fn pallas_verify(
     r: &mut pipa_transcript::PallasReader,
     input: &[u8],
@@ -33,7 +36,10 @@ pub fn vesta_evaluation(rounds: &[u8], k: usize, x: Fp) -> Option<Fp>;
 /// combined commitment, evaluation point and value, and the full serialized
 /// ParamsIpa blob. The embedded SHA-256 pins authenticate its curve and basis.
 /// The folded generator is the sum of the first 2^k basis points weighted by
-/// the challenge products indexed by their set bits. A suffix claim must equal this sum.
+/// the challenge products indexed by their set bits. The six lowest bits index
+/// one coefficient table per contiguous range. The ranges sum independently
+/// and the result is identical under serial evaluation. A suffix claim must
+/// equal this sum.
 pub fn vesta_verify(
     r: &mut pipa_transcript::VestaReader,
     input: &[u8],

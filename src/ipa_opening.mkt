@@ -830,6 +830,115 @@ fn pallas_param_point(params: &[u8], at: usize) -> Option<pallas::Point> {
     let bytes = point_word(&params, at);
     pallas::decode_commitment(&bytes)
 }
+
+// Split the authenticated basis into consecutive intervals. Multiplication by
+// each six-bit suffix uses a table built from the last six transcript rounds;
+// the remaining factor is constant throughout a block of 64 generators.
+fn pallas_shard(
+    params: &[u8],
+    rounds: &[u8],
+    k: usize,
+    shard: usize,
+    count: usize,
+) -> Option<pallas::Point> {
+    let n = power_of_two(k);
+    let start = (n / count) * shard;
+    let end = start + n / count;
+    let one = pasta_field::fq_one();
+    let mut suffix = [0u64; 256];
+    let first = pasta_field::fq_montgomery_words(one);
+    let mut j: usize = 0;
+    while j < 4
+        decreases 4 - j
+    {
+        suffix[j] = first[j];
+        j += 1;
+    }
+    let mut width: usize = 1;
+    let mut bit: usize = 0;
+    while bit < 6
+        decreases 6 - bit
+    {
+        let factor = pallas_round(&rounds, k - 1 - bit);
+        let mut t: usize = 0;
+        while t < width
+            decreases width - t
+        {
+            let at = 4 * t;
+            let words = [suffix[at], suffix[at + 1], suffix[at + 2], suffix[at + 3]];
+            let previous = match pasta_field::fq_from_montgomery_words(words) {
+                Some(value) => value,
+                None => {
+                    unreachable;
+                }
+            };
+            let next = pasta_field::fq_montgomery_words(pasta_field::fq_mul(previous, factor));
+            let mut limb: usize = 0;
+            while limb < 4
+                decreases 4 - limb
+            {
+                suffix[4 * width + at + limb] = next[limb];
+                limb += 1;
+            }
+            t += 1;
+        }
+        width *= 2;
+        bit += 1;
+    }
+    let mut buckets = pallas::affine_batch();
+    let mut sum = pallas::identity();
+    let mut base = start;
+    while base < end
+        decreases end - base
+    {
+        let prefix = pallas_coeff(&rounds, k, base, one);
+        let mut digit: usize = 0;
+        while digit < 64
+            decreases 64 - digit
+        {
+            let at = 4 * digit;
+            let words = [suffix[at], suffix[at + 1], suffix[at + 2], suffix[at + 3]];
+            let low = match pasta_field::fq_from_montgomery_words(words) {
+                Some(value) => value,
+                None => {
+                    unreachable;
+                }
+            };
+            let point = match pallas_param_point(&params, 4 + 32 * (base + digit)) {
+                Some(value) => value,
+                None => {
+                    return None;
+                }
+            };
+            if (base + digit - start) % 1024 == 0 && base + digit != start {
+                sum = pallas::add(sum, pallas::affine_finish(&buckets));
+                buckets = pallas::affine_batch();
+            }
+            let weight = pasta_field::fq_mul(prefix, low);
+            let inserted = pallas::affine_push(&mut buckets, point, weight);
+            assert inserted;
+            digit += 1;
+        }
+        base += 64;
+    }
+    Some(pallas::add(sum, pallas::affine_finish(&buckets)))
+}
+
+fn pallas_merge(a: Option<pallas::Point>, b: Option<pallas::Point>) -> Option<pallas::Point> {
+    let left = match a {
+        Some(p) => p,
+        None => {
+            return None;
+        }
+    };
+    let right = match b {
+        Some(p) => p,
+        None => {
+            return None;
+        }
+    };
+    Some(pallas::add(left, right))
+}
 fn pallas_folded(
     params: &[u8],
     rounds: &[u8],
@@ -840,23 +949,22 @@ fn pallas_folded(
     let one = pasta_field::fq_one();
     // For a full basis, add each decoded generator directly to the public
     // multi-scalar sum. The coefficient of G[0] is one.
-    if n >= 32 {
-        let mut buckets = pallas::bucket_msm();
-        let mut i: usize = 1;
-        while i < n
-            decreases n - i
-        {
-            let point = match pallas_param_point(&params, 4 + 32 * i) {
-                Some(value) => value,
-                None => {
-                    return None;
-                }
-            };
-            let coefficient = pallas_coeff(&rounds, k, i, one);
-            pallas::bucket_push(&mut buckets, point, coefficient);
-            i += 1;
-        }
-        return Some(pallas::add(g0, pallas::bucket_finish(&buckets)));
+
+    if n >= 4096 {
+        let a = pallas_shard(&params, &rounds, k, 0, 8);
+        let b = pallas_shard(&params, &rounds, k, 1, 8);
+        let c = pallas_shard(&params, &rounds, k, 2, 8);
+        let d = pallas_shard(&params, &rounds, k, 3, 8);
+        let e = pallas_shard(&params, &rounds, k, 4, 8);
+        let f = pallas_shard(&params, &rounds, k, 5, 8);
+        let g = pallas_shard(&params, &rounds, k, 6, 8);
+        let h = pallas_shard(&params, &rounds, k, 7, 8);
+        let abcd = pallas_merge(pallas_merge(a, b), pallas_merge(c, d));
+        let efgh = pallas_merge(pallas_merge(e, f), pallas_merge(g, h));
+        return pallas_merge(abcd, efgh);
+    }
+    if n >= 64 {
+        return pallas_shard(&params, &rounds, k, 0, 1);
     }
     let mut sum = g0;
     let mut index: usize = 1;
@@ -919,7 +1027,13 @@ pub fn pallas_verify(
     let raw_xi = pipa_transcript::pallas_squeeze(&mut r);
     let xi = pipa_transcript::pallas_nonzero(raw_xi);
     let z = pipa_transcript::pallas_squeeze(&mut r);
-    let mut lhs = pallas::add(commitment, pallas::mul(mask, xi));
+    let mut lhs = commitment;
+    let mut terms = pallas::small_bucket_msm();
+    if k >= 6 {
+        pallas::bucket_push(&mut terms, mask, xi);
+    } else {
+        lhs = pallas::add(commitment, pallas::mul(mask, xi));
+    }
     let mut rounds = [0u8; 512];
     let mut j: usize = 0;
     while j < k
@@ -947,7 +1061,12 @@ pub fn pallas_verify(
                 return false;
             }
         };
-        lhs = pallas::add(lhs, pallas::msm_pair(left, inverse, right, challenge));
+        if k >= 6 {
+            pallas::bucket_push(&mut terms, left, inverse);
+            pallas::bucket_push(&mut terms, right, challenge);
+        } else {
+            lhs = pallas::add(lhs, pallas::msm_pair(left, inverse, right, challenge));
+        }
         let repr = pasta_field::fq_to_repr(challenge);
         store_word(&mut rounds, j * 32, &repr);
         j += 1;
@@ -1009,6 +1128,9 @@ pub fn pallas_verify(
     };
     let b = pallas_eval(&rounds, k, x);
     let cbz = pasta_field::fq_mul(c, pasta_field::fq_mul(b, z));
+    if k >= 6 {
+        lhs = pallas::add(lhs, pallas::bucket_finish(&terms));
+    }
     let fixed = pallas::msm_pair(g0, v, u, cbz);
     let terminal = pallas::msm_pair(w, f, folded, c);
     pallas::equal(lhs, pallas::add(fixed, terminal))
@@ -1125,28 +1247,136 @@ fn vesta_param_point(params: &[u8], at: usize) -> Option<vesta::Point> {
     let bytes = point_word(&params, at);
     vesta::decode_commitment(&bytes)
 }
-fn vesta_folded(params: &[u8], rounds: &[u8], k: usize, g0: vesta::Point) -> Option<vesta::Point> {
+
+// Split the authenticated basis into consecutive intervals. Multiplication by
+// each six-bit suffix uses a table built from the last six transcript rounds;
+// the remaining factor is constant throughout a block of 64 generators.
+fn vesta_shard(
+    params: &[u8],
+    rounds: &[u8],
+    k: usize,
+    shard: usize,
+    count: usize,
+) -> Option<vesta::Point> {
     let n = power_of_two(k);
+    let start = (n / count) * shard;
+    let end = start + n / count;
     let one = pasta_field::fp_one();
-    // For a full basis, add each decoded generator directly to the public
-    // multi-scalar sum. The coefficient of G[0] is one.
-    if n >= 32 {
-        let mut buckets = vesta::bucket_msm();
-        let mut i: usize = 1;
-        while i < n
-            decreases n - i
+    let mut suffix = [0u64; 256];
+    let first = pasta_field::fp_montgomery_words(one);
+    let mut j: usize = 0;
+    while j < 4
+        decreases 4 - j
+    {
+        suffix[j] = first[j];
+        j += 1;
+    }
+    let mut width: usize = 1;
+    let mut bit: usize = 0;
+    while bit < 6
+        decreases 6 - bit
+    {
+        let factor = vesta_round(&rounds, k - 1 - bit);
+        let mut t: usize = 0;
+        while t < width
+            decreases width - t
         {
-            let point = match vesta_param_point(&params, 4 + 32 * i) {
+            let at = 4 * t;
+            let words = [suffix[at], suffix[at + 1], suffix[at + 2], suffix[at + 3]];
+            let previous = match pasta_field::fp_from_montgomery_words(words) {
+                Some(value) => value,
+                None => {
+                    unreachable;
+                }
+            };
+            let next = pasta_field::fp_montgomery_words(pasta_field::fp_mul(previous, factor));
+            let mut limb: usize = 0;
+            while limb < 4
+                decreases 4 - limb
+            {
+                suffix[4 * width + at + limb] = next[limb];
+                limb += 1;
+            }
+            t += 1;
+        }
+        width *= 2;
+        bit += 1;
+    }
+    let mut buckets = vesta::affine_batch();
+    let mut sum = vesta::identity();
+    let mut base = start;
+    while base < end
+        decreases end - base
+    {
+        let prefix = vesta_coeff(&rounds, k, base, one);
+        let mut digit: usize = 0;
+        while digit < 64
+            decreases 64 - digit
+        {
+            let at = 4 * digit;
+            let words = [suffix[at], suffix[at + 1], suffix[at + 2], suffix[at + 3]];
+            let low = match pasta_field::fp_from_montgomery_words(words) {
+                Some(value) => value,
+                None => {
+                    unreachable;
+                }
+            };
+            let point = match vesta_param_point(&params, 4 + 32 * (base + digit)) {
                 Some(value) => value,
                 None => {
                     return None;
                 }
             };
-            let coefficient = vesta_coeff(&rounds, k, i, one);
-            vesta::bucket_push(&mut buckets, point, coefficient);
-            i += 1;
+            if (base + digit - start) % 1024 == 0 && base + digit != start {
+                sum = vesta::add(sum, vesta::affine_finish(&buckets));
+                buckets = vesta::affine_batch();
+            }
+            let weight = pasta_field::fp_mul(prefix, low);
+            let inserted = vesta::affine_push(&mut buckets, point, weight);
+            assert inserted;
+            digit += 1;
         }
-        return Some(vesta::add(g0, vesta::bucket_finish(&buckets)));
+        base += 64;
+    }
+    Some(vesta::add(sum, vesta::affine_finish(&buckets)))
+}
+
+fn vesta_merge(a: Option<vesta::Point>, b: Option<vesta::Point>) -> Option<vesta::Point> {
+    let left = match a {
+        Some(p) => p,
+        None => {
+            return None;
+        }
+    };
+    let right = match b {
+        Some(p) => p,
+        None => {
+            return None;
+        }
+    };
+    Some(vesta::add(left, right))
+}
+fn vesta_folded(params: &[u8], rounds: &[u8], k: usize, g0: vesta::Point) -> Option<vesta::Point> {
+    let n = power_of_two(k);
+    let one = pasta_field::fp_one();
+    // For a full basis, add each decoded generator directly to the public
+    // multi-scalar sum. The coefficient of G[0] is one.
+
+    if n >= 4096 {
+        let a = vesta_shard(&params, &rounds, k, 0, 8);
+        let b = vesta_shard(&params, &rounds, k, 1, 8);
+        let c = vesta_shard(&params, &rounds, k, 2, 8);
+        let d = vesta_shard(&params, &rounds, k, 3, 8);
+        let e = vesta_shard(&params, &rounds, k, 4, 8);
+        let f = vesta_shard(&params, &rounds, k, 5, 8);
+        let g = vesta_shard(&params, &rounds, k, 6, 8);
+        let h = vesta_shard(&params, &rounds, k, 7, 8);
+        let abcd = vesta_merge(vesta_merge(a, b), vesta_merge(c, d));
+        let efgh = vesta_merge(vesta_merge(e, f), vesta_merge(g, h));
+        return vesta_merge(abcd, efgh);
+    }
+    if n >= 64 {
+        return vesta_shard(&params, &rounds, k, 0, 1);
     }
     let mut sum = g0;
     let mut index: usize = 1;
@@ -1209,7 +1439,13 @@ pub fn vesta_verify(
     let raw_xi = pipa_transcript::vesta_squeeze(&mut r);
     let xi = pipa_transcript::vesta_nonzero(raw_xi);
     let z = pipa_transcript::vesta_squeeze(&mut r);
-    let mut lhs = vesta::add(commitment, vesta::mul(mask, xi));
+    let mut lhs = commitment;
+    let mut terms = vesta::small_bucket_msm();
+    if k >= 6 {
+        vesta::bucket_push(&mut terms, mask, xi);
+    } else {
+        lhs = vesta::add(commitment, vesta::mul(mask, xi));
+    }
     let mut rounds = [0u8; 512];
     let mut j: usize = 0;
     while j < k
@@ -1237,7 +1473,12 @@ pub fn vesta_verify(
                 return false;
             }
         };
-        lhs = vesta::add(lhs, vesta::msm_pair(left, inverse, right, challenge));
+        if k >= 6 {
+            vesta::bucket_push(&mut terms, left, inverse);
+            vesta::bucket_push(&mut terms, right, challenge);
+        } else {
+            lhs = vesta::add(lhs, vesta::msm_pair(left, inverse, right, challenge));
+        }
         let repr = pasta_field::fp_to_repr(challenge);
         store_word(&mut rounds, j * 32, &repr);
         j += 1;
@@ -1299,6 +1540,9 @@ pub fn vesta_verify(
     };
     let b = vesta_eval(&rounds, k, x);
     let cbz = pasta_field::fp_mul(c, pasta_field::fp_mul(b, z));
+    if k >= 6 {
+        lhs = vesta::add(lhs, vesta::bucket_finish(&terms));
+    }
     let fixed = vesta::msm_pair(g0, v, u, cbz);
     let terminal = vesta::msm_pair(w, f, folded, c);
     vesta::equal(lhs, vesta::add(fixed, terminal))

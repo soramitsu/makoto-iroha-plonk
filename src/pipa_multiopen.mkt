@@ -853,7 +853,6 @@ fn proof_point(data: &[u8], first: usize, index: usize) -> Option<vesta::Point> 
 fn slot_point(
     plan: Plan,
     slot: usize,
-    h: vesta::Point,
     input: &[u8],
     first: usize,
     key: &pipa_vk::Key,
@@ -882,35 +881,70 @@ fn slot_point(
     if kind == 6 {
         return pipa_vk::sigma(&key, &key_bytes, index);
     }
-    if kind == 7 {
-        return Some(h);
-    }
     if kind == 8 {
         return proof_point(&input, first, plan.random);
     }
     None
 }
-fn h_commitment(
+fn combined_commitment(
     plan: Plan,
+    q: vesta::Point,
     input: &[u8],
     first: usize,
+    key: &pipa_vk::Key,
+    key_bytes: &[u8],
+    x1: pasta_field::Fp,
+    x4: pasta_field::Fp,
     xn: pasta_field::Fp,
 ) -> Option<vesta::Point> {
-    let mut h = vesta::identity();
-    let mut i = plan.pieces;
-    while i > 0
-        decreases i
+    // Reverse Horner expansion. The last set has weight one and the
+    // last slot of each set has that set's weight.
+    let mut buckets = vesta::small_bucket_msm();
+    let mut set_weight = pasta_field::fp_one();
+    let mut group = plan.end_set;
+    while group > plan.first_set
+        decreases group - plan.first_set
     {
-        i -= 1;
-        let p = match proof_point(&input, first, plan.random + 1 + i) {
-            Some(q) => q,
-            None => {
-                return None;
+        group -= 1;
+        let mut weight = set_weight;
+        let mut slot = plan.end_slot;
+        while slot > plan.first_slot
+            decreases slot - plan.first_slot
+        {
+            slot -= 1;
+            if plan.first_set + (SLOT_SET[slot] as usize) == group {
+                if SLOT_KIND[slot] == 7 {
+                    let mut quotient_weight = weight;
+                    let mut i = 0usize;
+                    while i < plan.pieces
+                        decreases plan.pieces - i
+                    {
+                        let p = match proof_point(&input, first, plan.random + 1 + i) {
+                            Some(t) => t,
+                            None => {
+                                return None;
+                            }
+                        };
+                        vesta::bucket_push(&mut buckets, p, quotient_weight);
+                        quotient_weight = pasta_field::fp_mul(quotient_weight, xn);
+                        i += 1;
+                    }
+                } else {
+                    let p = match slot_point(plan, slot, &input, first, &key, &key_bytes) {
+                        Some(t) => t,
+                        None => {
+                            return None;
+                        }
+                    };
+                    vesta::bucket_push(&mut buckets, p, weight);
+                }
+                weight = pasta_field::fp_mul(weight, x1);
             }
-        };
-        h = vesta::add(vesta::mul(h, xn), p);
+        }
+        set_weight = pasta_field::fp_mul(set_weight, x4);
     }
-    Some(h)
+    vesta::bucket_push(&mut buckets, q, set_weight);
+    Some(vesta::bucket_finish(&buckets))
 }
 fn roots(k: usize, points: &mut [u8; 128], x: pasta_field::Fp) -> bool {
     let mut omega = pasta_field::fp_root_of_unity();
@@ -1109,34 +1143,26 @@ pub fn reduce(
         group += 1;
     }
     let x4 = pipa_transcript::vesta_squeeze(&mut r);
-    let h = match h_commitment(plan, &input, proof_start, xn) {
-        Some(p) => p,
+    let combined = match combined_commitment(
+        plan,
+        q,
+        &input,
+        proof_start,
+        &key,
+        &key_bytes,
+        x1,
+        x4,
+        xn,
+    ) {
+        Some(point) => point,
         None => {
             return None;
         }
     };
-    let mut combined = q;
     group = plan.first_set;
     while group < plan.end_set
         decreases plan.end_set - group
     {
-        let mut set_sum = vesta::identity();
-        let mut slot = plan.first_slot;
-        while slot < plan.end_slot
-            decreases plan.end_slot - slot
-        {
-            if plan.first_set + (SLOT_SET[slot] as usize) == group {
-                let p = match slot_point(plan, slot, h, &input, proof_start, &key, &key_bytes) {
-                    Some(t) => t,
-                    None => {
-                        return None;
-                    }
-                };
-                set_sum = vesta::add(vesta::mul(set_sum, x1), p);
-            }
-            slot += 1;
-        }
-        combined = vesta::add(vesta::mul(combined, x4), set_sum);
         let qvalue = match pipa_values::get(&qvalues, 0, group - plan.first_set) {
             Some(t) => t,
             None => {
